@@ -2925,6 +2925,7 @@ export function applyBackgroundActivityGroups(
     if (
       (entry.kind === "message" && entry.message.role === "user") ||
       entry.kind === "proposed-plan" ||
+      entry.kind === "next-step" ||
       item?.type === "error" ||
       item?.type === "system_notice" ||
       item?.status === "failed" ||
