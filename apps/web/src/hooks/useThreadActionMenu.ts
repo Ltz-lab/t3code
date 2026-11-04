@@ -9,6 +9,7 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import { canSnooze, effectiveSnoozed } from "@t3tools/client-runtime/state/thread-settled";
 import {
+  BOSS_MODE_TAG,
   AuthOrchestrationOperateScope,
   type ContextMenuItem,
   type ScopedThreadRef,
@@ -95,6 +96,7 @@ export function useThreadActionMenu(input: {
     pinThread,
     confirmAndUnpinThread,
     setThreadAutoSettle,
+    setThreadBossMode,
     archiveThread,
     deleteThread,
     markThreadUnread,
@@ -153,6 +155,7 @@ export function useThreadActionMenu(input: {
         isPinned: thread.pinnedAt != null,
         isSettled: supports.settlement && thread.settledOverride === "settled",
         autoSettleEnabled: thread.autoSettleDisabledAt == null,
+        bossMode: thread.tags?.includes(BOSS_MODE_TAG) === true,
         isSnoozed: supports.snooze && effectiveSnoozed(thread, { now: now.toISOString() }),
         canSnoozeNow: canSnooze(thread, { now: now.toISOString() }),
         isRegeneratingTitle,
@@ -265,6 +268,11 @@ export function useThreadActionMenu(input: {
           await reportFailure("Failed to unpin thread", () => confirmAndUnpinThread(threadRef));
           return;
         }
+        case "boss-mode":
+          await reportFailure("Failed to change boss mode", () =>
+            setThreadBossMode(threadRef, thread.tags?.includes(BOSS_MODE_TAG) !== true),
+          );
+          return;
         case "auto-settle:enabled":
         case "auto-settle:disabled":
           await reportFailure("Failed to update auto-settle", () =>

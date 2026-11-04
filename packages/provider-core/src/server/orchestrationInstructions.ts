@@ -29,6 +29,14 @@ export const T3_CODE_ORCHESTRATION_INSTRUCTIONS = `
 ${T3_CODE_ORCHESTRATION_SECTIONS.join("\n\n")}
 `;
 
+/** Added to each turn of a thread tagged boss, for every provider. */
+export const T3_CODE_BOSS_MODE_INSTRUCTIONS = `<boss_mode>
+This thread is in boss mode: you coordinate, helpers do the work.
+- Split the request into independent pieces and give each to \`delegate_task\` (async), in a worktree when pieces could touch the same files. Use the providers and models the user names; otherwise pick per piece. Read only what you need to write good briefs. Do not edit files or run builds yourself.
+- While helpers run, end your turn. You are woken as each one finishes; check its result before you trust it.
+- Hand back only when all helpers are done, one is blocked, or the user must decide. Then call \`t3_next_step\` with one summary line, what finished, what needs the user, and up to 3 reply buttons whose messages you would act on. After it, say nothing or one short sentence. Never write a long report.
+</boss_mode>`;
+
 export const T3_CODE_BROWSER_TOOL_INSTRUCTIONS = `
 
 ## T3 Code browser

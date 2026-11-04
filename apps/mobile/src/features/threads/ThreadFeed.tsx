@@ -1,3 +1,4 @@
+import { ThreadNextStepCard } from "./ThreadNextStepCard";
 import { Button } from "../../components/ui/Button";
 import * as Dialog from "../../components/ui/Dialog";
 import { useOpenPullRequest } from "../../native/useOpenPullRequest";
@@ -1760,6 +1761,16 @@ function renderFeedEntry(
         render={entry.render}
         frameWidth={props.contentWidth}
         iconColor={iconSubtleColor}
+      />
+    );
+  }
+
+  if (entry.type === "next-step") {
+    return (
+      <ThreadNextStepCard
+        environmentId={props.environmentId}
+        threadId={props.threadId}
+        card={entry.card}
       />
     );
   }

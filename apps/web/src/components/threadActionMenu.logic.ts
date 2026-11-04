@@ -14,6 +14,7 @@ export type ThreadActionMenuId =
   | "auto-settle"
   | "auto-settle:enabled"
   | "auto-settle:disabled"
+  | "boss-mode"
   | "snooze"
   | `snooze:${string}`
   | "unsnooze"
@@ -78,6 +79,8 @@ export interface ThreadActionMenuState {
   readonly isPinned: boolean;
   readonly isSettled: boolean;
   readonly autoSettleEnabled: boolean;
+  /** The thread delegates its work and hands back with short next-step cards. */
+  readonly bossMode: boolean;
   readonly isSnoozed: boolean;
   readonly canSnoozeNow: boolean;
   readonly isRegeneratingTitle: boolean;
@@ -200,6 +203,12 @@ export function buildThreadActionMenuItems(
           },
         ]
       : []),
+    {
+      id: "boss-mode",
+      label: "Boss mode",
+      icon: "crown",
+      checked: state.bossMode,
+    },
     ...(state.supports.autoSettleOptOut
       ? [
           {

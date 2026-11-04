@@ -6,6 +6,7 @@ import {
   countFailedTests,
   MAX_TOOL_OUTPUT_IMAGES,
   mcpToolResultOutput,
+  nextStepFromToolItem,
   toolOutputImages,
   toolOutputIndicatesFailure,
 } from "./toolOutput.ts";
@@ -139,6 +140,40 @@ describe("compactDynamicToolOutput", () => {
     expect(compactDynamicToolOutput({ threadId: "known", body: "x".repeat(1_000_000) })).toEqual({
       threadId: "known",
     });
+  });
+});
+
+describe("nextStepFromToolItem", () => {
+  it("reads the card through the MCP envelope and drops malformed parts", () => {
+    const nextStep = {
+      summary: "  Release is ready  ",
+      done: ["Tests pass", 7, ""],
+      waiting: "not a list",
+      actions: [
+        { label: "Merge", message: "Merge the release PR" },
+        { label: "No message" },
+        { label: "Fix", message: "Fix the flaky test" },
+        { label: "Later", message: "Wait" },
+        { label: "Fourth", message: "Dropped past the limit" },
+      ],
+    };
+    const output = { structuredContent: { nextStep, message: "Shown" } };
+    expect(nextStepFromToolItem({ toolName: "mcp__t3-code__t3_next_step", output })).toEqual({
+      summary: "Release is ready",
+      done: ["Tests pass"],
+      waiting: [],
+      actions: [
+        { label: "Merge", message: "Merge the release PR" },
+        { label: "Fix", message: "Fix the flaky test" },
+      ],
+    });
+    expect(nextStepFromToolItem({ toolName: "html_render", output })).toBeUndefined();
+    expect(
+      nextStepFromToolItem({ toolName: "t3_next_step", output: { ...output, isError: true } }),
+    ).toBeUndefined();
+    expect(
+      nextStepFromToolItem({ toolName: "t3_next_step", output: { nextStep: { summary: " " } } }),
+    ).toBeUndefined();
   });
 });
 

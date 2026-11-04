@@ -79,6 +79,8 @@ import {
   DeviceStandardToolkit,
 } from "./toolkits/device/tools.ts";
 import * as HtmlHandlers from "./toolkits/html/handlers.ts";
+import * as NextStepHandlers from "./toolkits/nextStep/handlers.ts";
+import { NextStepToolkit } from "./toolkits/nextStep/tools.ts";
 import { HtmlPreviewTool, HtmlPreviewToolkit, HtmlRenderToolkit } from "./toolkits/html/tools.ts";
 import { requestUrl } from "../requestUrl.ts";
 
@@ -1240,6 +1242,7 @@ export const layerTools = Layer.mergeAll(
   layerPullRequestsToolkit,
   layerDeviceToolkit,
   layerHtmlToolkit,
+  toolkitRegistration(NextStepToolkit, NextStepHandlers.layer),
   layerReaTools.pipe(Layer.provide(ReaClient.layer)),
 );
 

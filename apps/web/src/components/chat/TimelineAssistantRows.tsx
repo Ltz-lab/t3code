@@ -11,6 +11,7 @@ import { Button } from "../ui/button";
 import { ProposedPlanCard } from "./ProposedPlanCard";
 import { HtmlRenderFrame } from "./HtmlRenderFrame";
 import { McpAppFrame } from "./McpAppFrame";
+import { NextStepCard } from "./NextStepCard";
 import { checkpointFileTotals } from "@t3tools/client-runtime/state/thread-checkpoints";
 import { ChangedFilesCard } from "./ChangedFilesTree";
 import { useFileContextMenuHandler } from "../../fileContextMenu";
@@ -291,6 +292,15 @@ export function McpAppTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "
         awaitingUser={awaitingUser}
         onFullscreenChange={(fullscreen) => ctx.onAppFullscreenChange(row.id, fullscreen)}
       />
+    </div>
+  );
+}
+
+export function NextStepTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "next-step" }> }) {
+  const ctx = use(TimelineRowCtx);
+  return (
+    <div className="min-w-0 px-1">
+      <NextStepCard card={row.nextStep} onSend={ctx.onSendAppMessage} />
     </div>
   );
 }

@@ -2,7 +2,9 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it, vi } from "vite-plus/test";
 import { it as effectIt } from "@effect/vitest";
+import { T3_CODE_BOSS_MODE_INSTRUCTIONS } from "@t3tools/provider-core/server/orchestrationInstructions";
 import {
+  BOSS_MODE_TAG,
   CheckpointScopeId,
   ContextHandoffId,
   ContextTransferId,
@@ -212,6 +214,26 @@ function startWithMissingWorktree(
   };
 }
 
+effectIt.effect.each([
+  { tags: [], context: "" },
+  { tags: ["demo"], context: "" },
+  { tags: [BOSS_MODE_TAG], context: T3_CODE_BOSS_MODE_INSTRUCTIONS },
+] as const)("adds the boss instructions only to boss threads: %j", ({ tags, context }) =>
+  Effect.gen(function* () {
+    const harness = makeLocalCommandHarness({
+      text: "Ship the release",
+      tags,
+      sideChat: { contextRun: "delivered" },
+    });
+
+    yield* harness.start;
+
+    expect(harness.startTurn.mock.calls.map(([turn]) => turn.message.text)).toEqual([
+      withInlineContext(context, "Ship the release"),
+    ]);
+  }),
+);
+
 it.each([
   {
     label: "<managed>/<repo>/<branch>",
@@ -298,6 +320,7 @@ function makeLocalCommandHarness(input: {
    * the provider, or an earlier run that delivered it. `nativeForkFrom` plans a native fork of the
    * parent. `switchedProvider` puts the earlier run and its context on another provider thread.
    */
+  readonly tags?: ReadonlyArray<string>;
   readonly sideChat?: {
     readonly contextRun: "current" | "failed" | "cancelled" | "delivered";
     readonly nativeForkFrom?: "idle" | "busy";
@@ -373,6 +396,7 @@ function makeLocalCommandHarness(input: {
       branch: input.worktreePath === undefined ? null : "feature/restore",
       worktreePath: input.worktreePath ?? null,
       lineage: { parentThreadId: null, relationshipToParent: null, rootThreadId: threadId },
+      ...(input.tags === undefined ? {} : { tags: input.tags }),
     } as OrchestrationV2ThreadProjection["thread"],
     runs: [
       ...(input.previousNativeSession

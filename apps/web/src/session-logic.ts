@@ -26,7 +26,12 @@ import {
 import type { HtmlRenderReference } from "@t3tools/shared/htmlRender";
 import { turnItemDetailRevision } from "@t3tools/client-runtime/work-log/item-detail";
 import type { McpAppReference } from "@t3tools/shared/mcpApp";
-import { htmlRenderFromToolItem, mcpAppFromToolItem } from "@t3tools/shared/toolOutput";
+import type { NextStepCard } from "@t3tools/shared/nextStep";
+import {
+  htmlRenderFromToolItem,
+  mcpAppFromToolItem,
+  nextStepFromToolItem,
+} from "@t3tools/shared/toolOutput";
 import {
   contextCompactionLabel,
   workEntryIndicatesToolFailure,
@@ -132,6 +137,13 @@ export type TimelineEntry = (
       readonly createdAt: string;
       readonly runId: RunId | null;
       readonly htmlRender: HtmlRenderReference;
+    }
+  | {
+      readonly id: string;
+      readonly kind: "next-step";
+      readonly createdAt: string;
+      readonly runId: RunId | null;
+      readonly nextStep: NextStepCard;
     }
   | {
       readonly id: string;
@@ -714,6 +726,22 @@ export function deriveTimelineEntriesFromVisibleTurnItems(
         createdAt,
         runId: item.runId,
         htmlRender,
+        ...attemptMetadata,
+      });
+      continue;
+    }
+
+    const nextStep =
+      item.type === "dynamic_tool" && item.status === "completed"
+        ? nextStepFromToolItem(item)
+        : undefined;
+    if (nextStep !== undefined) {
+      entries.push({
+        id: item.id,
+        kind: "next-step",
+        createdAt,
+        runId: item.runId,
+        nextStep,
         ...attemptMetadata,
       });
       continue;

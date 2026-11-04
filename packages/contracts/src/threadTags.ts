@@ -16,3 +16,6 @@ export type ThreadTag = typeof ThreadTag.Type;
 export const StoredThreadTags = Schema.Array(Schema.String).pipe(
   Schema.catchDecoding(() => Effect.succeedSome([])),
 );
+
+/** A thread with this tag coordinates: it delegates the work and hands back with a short card. */
+export const BOSS_MODE_TAG = "boss";
