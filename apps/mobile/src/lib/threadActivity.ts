@@ -1,4 +1,3 @@
-import type { NextStepCard } from "@t3tools/shared/nextStep";
 import type {
   ThreadPendingApproval,
   ThreadPendingUserInput,
@@ -70,7 +69,6 @@ import type { McpAppReference } from "@t3tools/shared/mcpApp";
 import {
   compactDynamicToolOutput,
   htmlRenderFromToolItem,
-  nextStepFromToolItem,
   mcpAppFromToolItem,
 } from "@t3tools/shared/toolOutput";
 import * as DateTime from "effect/DateTime";
@@ -180,13 +178,6 @@ type RawThreadFeedEntry =
       readonly render: HtmlRenderReference;
     }
   | {
-      readonly type: "next-step";
-      readonly id: string;
-      readonly createdAt: string;
-      readonly runId: RunId | null;
-      readonly card: NextStepCard;
-    }
-  | {
       readonly type: "mcp-app";
       readonly id: string;
       readonly createdAt: string;
@@ -204,7 +195,7 @@ export type ThreadFeedEntry = ThreadFeedEntryContent & {
 };
 
 type ThreadFeedEntryContent =
-  | Extract<RawThreadFeedEntry, { type: "message" | "html-render" | "mcp-app" | "next-step" }>
+  | Extract<RawThreadFeedEntry, { type: "message" | "html-render" | "mcp-app" }>
   | {
       readonly type: "activity-group";
       readonly id: string;
@@ -1110,8 +1101,7 @@ function deriveThreadFeedRunFolds(
         ? (entry.message.runId ?? runlessKey)
         : entry.type === "activity-group" ||
             entry.type === "html-render" ||
-            entry.type === "mcp-app" ||
-            entry.type === "next-step"
+            entry.type === "mcp-app"
           ? (entry.runId ?? runlessKey)
           : null;
     if (!ownRunId) continue;
@@ -1165,7 +1155,6 @@ function deriveThreadFeedRunFolds(
             entry.id !== terminalAssistantId &&
             entry.type !== "html-render" &&
             entry.type !== "mcp-app" &&
-            entry.type !== "next-step" &&
             !(entry.type === "activity-group" && isContextCompactionActivityGroup(entry)) &&
             !(
               entry.type === "activity-group" &&
@@ -2106,23 +2095,6 @@ export function buildThreadFeed(
         createdAt,
         runId: item.runId,
         render,
-      };
-      projectedEntriesCache.set(row, { attemptId, entry });
-      entries.push(entry);
-      entryRows.push(index);
-      continue;
-    }
-    const card =
-      item.type === "dynamic_tool" && item.status === "completed"
-        ? nextStepFromToolItem(item)
-        : undefined;
-    if (card) {
-      const entry: RawThreadFeedEntry = {
-        type: "next-step",
-        id: `next-step:${row.visibility}:${row.sourceThreadId}:${row.sourceItemId}`,
-        createdAt,
-        runId: item.runId,
-        card,
       };
       projectedEntriesCache.set(row, { attemptId, entry });
       entries.push(entry);
