@@ -475,6 +475,9 @@ export function summarizeT3ToolCalls(
     case "capabilities":
       label = phrase("Checked", "check", `orchestration capabilities ${times}`);
       break;
+    case "reverse-engineering":
+      label = phrase("Used", "use", `reverse-engineering tools ${times}`);
+      break;
   }
   return { label, failedCount };
 }
