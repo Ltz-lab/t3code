@@ -24,6 +24,7 @@ export function LabsSettingsPanel() {
         {/* Clerk is only mounted when this build has T3 Connect. */}
         {hasCloudPublicConfig() ? <GuestLinksRowWithSignIn /> : <GuestLinksRow />}
         <LinkedEnvironmentsRow />
+        <ReaToolsRow />
         <SimlockHostsRow />
       </SettingsSection>
       <LegacyFeaturesSection />
@@ -124,6 +125,27 @@ function GuestLinksRow() {
           checked={settings.guestSharingEnabled}
           onCheckedChange={(checked) => updateSettings({ guestSharingEnabled: Boolean(checked) })}
           aria-label="Guest links"
+        />
+      }
+    />
+  );
+}
+
+function ReaToolsRow() {
+  const settings = useScopedSettings();
+  const updateSettings = useUpdateScopedSettings();
+  return (
+    <SettingsRow
+      serverScoped
+      {...searchableSetting("rea-tools")}
+      settingKeys={["reaToolsEnabled"]}
+      description="Give agents rea's tools for taking apart binaries, app packages and JavaScript apps. They add about 270 KB of tool descriptions to every thread. Applies when T3 Code restarts."
+      control={
+        <ScopedSwitch
+          settingKeys={["reaToolsEnabled"]}
+          checked={settings.reaToolsEnabled}
+          onCheckedChange={(checked) => updateSettings({ reaToolsEnabled: Boolean(checked) })}
+          aria-label="Reverse-engineering tools (rea)"
         />
       }
     />

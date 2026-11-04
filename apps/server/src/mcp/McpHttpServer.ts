@@ -1215,11 +1215,17 @@ const registerReaTools = Effect.fn("McpHttpServer.registerReaTools")(function* (
 
 export const layerReaToolRegistration = Layer.effectDiscard(withToolAnalytics(registerReaTools()));
 
-/** `T3CODE_REA_TOOLS=off` drops them, and their tool-list cost, from every thread. */
-const layerReaTools =
-  process.env.T3CODE_REA_TOOLS === "off"
-    ? Layer.empty
-    : layerReaToolRegistration.pipe(Layer.provide(ReaClient.layer));
+/** Off by default: the Labs setting, read at startup, adds them and their tool-list cost to every thread. */
+export const layerReaTools = Layer.unwrap(
+  Effect.gen(function* () {
+    const settings = yield* ServerSettings.ServerSettingsService;
+    const enabled = yield* settings.getSettings.pipe(
+      Effect.map((current) => current.reaToolsEnabled),
+      Effect.orElseSucceed(() => false),
+    );
+    return enabled ? layerReaToolRegistration : Layer.empty;
+  }),
+);
 
 /** Every tool the T3 MCP server advertises. AgentContextBudget.test.ts measures this set. */
 export const layerTools = Layer.mergeAll(
@@ -1234,7 +1240,7 @@ export const layerTools = Layer.mergeAll(
   layerPullRequestsToolkit,
   layerDeviceToolkit,
   layerHtmlToolkit,
-  layerReaTools,
+  layerReaTools.pipe(Layer.provide(ReaClient.layer)),
 );
 
 export const layer = layerMcpTransport(layerTools);

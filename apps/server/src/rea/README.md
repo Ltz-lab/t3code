@@ -11,9 +11,11 @@ after 15 idle minutes, so threads never share an open target.
 
 ## Environment
 
+Off by default. Settings → Labs → Reverse-engineering tools turns them on, read when the server
+starts; they add about 270 KB of tool list to every thread.
+
 - `T3CODE_REA_COMMAND`: rea executable to run, such as `rea` from `npm i -g rea-agents`.
   Default: `npx -y` the pinned `REA_PACKAGE`.
-- `T3CODE_REA_TOOLS=off`: register no rea tools, saving about 270 KB of tool list per thread.
 - Analysis engines are rea's own settings, such as `GHIDRA_INSTALL_DIR` and
   `REA_GHIDRA_STARTUP_TIMEOUT_MS`. Check them with `rea doctor --provider ghidra`.
 

@@ -302,6 +302,21 @@ it.effect("passes rea results through and keeps rea to thread callers", () =>
   ),
 );
 
+it.effect.each([false, true])("lists rea tools only when the Labs setting is %s", (enabled) =>
+  Effect.gen(function* () {
+    const server = yield* McpServer.McpServer;
+    expect(server.tools.some(({ tool }) => tool.name === "rea_open_binary")).toBe(enabled);
+  }).pipe(
+    Effect.provide(
+      McpHttpServer.layerReaTools.pipe(
+        Layer.provideMerge(McpServer.McpServer.layer),
+        Layer.provide(ServerSettings.layerTest({ reaToolsEnabled: enabled })),
+        Layer.provide(Layer.mock(ReaClient.ReaClient)({})),
+      ),
+    ),
+  ),
+);
+
 it.effect("returns an HTML render reference that Codex and Claude tool rows both carry", () =>
   Effect.gen(function* () {
     const server = yield* McpServer.McpServer;
