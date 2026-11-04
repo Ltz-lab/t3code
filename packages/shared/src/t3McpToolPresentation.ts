@@ -68,7 +68,8 @@ export type T3McpToolSummaryAction =
   | "browser"
   | "device"
   | "html-preview"
-  | "html-render";
+  | "html-render"
+  | "reverse-engineering";
 
 export interface T3McpToolDefinition {
   readonly displayName: string;
@@ -372,6 +373,52 @@ const T3_MCP_TOOLS: Readonly<Record<string, T3McpToolDefinition>> = {
   t3_thread_send_attachments: tool(["Send", "Sending", "Sent", "attachments"], "attachment-send"),
   html_preview: tool(["Preview", "Previewing", "Previewed", "an HTML page"], "html-preview"),
   html_render: tool(["Render", "Rendering", "Rendered", "an HTML page"], "html-render"),
+  rea_open_binary: tool(
+    ["Open", "Opening", "Opened", "a target for analysis"],
+    "reverse-engineering",
+  ),
+  rea_binary_session: tool(
+    ["Read", "Reading", "Read", "the analysis session"],
+    "reverse-engineering",
+  ),
+  rea_close_binary: tool(
+    ["Close", "Closing", "Closed", "the analysis target"],
+    "reverse-engineering",
+  ),
+  rea_binary_overview: tool(
+    ["Summarize", "Summarizing", "Summarized", "a binary"],
+    "reverse-engineering",
+  ),
+  rea_search_strings: tool(
+    ["Search", "Searching", "Searched", "binary strings"],
+    "reverse-engineering",
+  ),
+  rea_search_procedures: tool(
+    ["Search", "Searching", "Searched", "procedures"],
+    "reverse-engineering",
+  ),
+  rea_trace_feature: tool(["Trace", "Tracing", "Traced", "a feature"], "reverse-engineering"),
+  rea_xrefs: tool(["Find", "Finding", "Found", "references"], "reverse-engineering"),
+  rea_procedure_pseudo_code: tool(
+    ["Decompile", "Decompiling", "Decompiled", "a procedure"],
+    "reverse-engineering",
+  ),
+  rea_analyze_function: tool(
+    ["Analyze", "Analyzing", "Analyzed", "a function"],
+    "reverse-engineering",
+  ),
+  rea_inspect_artifact: tool(
+    ["Inspect", "Inspecting", "Inspected", "an app package"],
+    "reverse-engineering",
+  ),
+  rea_analyze_javascript_application: tool(
+    ["Analyze", "Analyzing", "Analyzed", "a JavaScript app"],
+    "reverse-engineering",
+  ),
+  rea_inspect_managed_members: tool(
+    ["Inspect", "Inspecting", "Inspected", "a .NET assembly"],
+    "reverse-engineering",
+  ),
 };
 
 export const T3_MCP_TOOL_NAMES: ReadonlySet<string> = new Set(Object.keys(T3_MCP_TOOLS));

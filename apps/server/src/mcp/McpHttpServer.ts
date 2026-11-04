@@ -29,6 +29,8 @@ import * as ServerConfig from "../config.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as DeviceService from "../device/DeviceService.ts";
 import * as HtmlRender from "../htmlRender/HtmlRender.ts";
+import * as ReaClient from "../rea/ReaClient.ts";
+import * as ReaTools from "../rea/ReaTools.ts";
 import * as ThreadCommandExecutor from "../orchestration-v2/ThreadCommandExecutor.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
@@ -1192,6 +1194,33 @@ export const layerMcpTransport = <RA, RE, RR>(registrations: Layer.Layer<RA, RE,
     registrations,
   }).pipe(Layer.provide(layerMcpAuthMiddleware));
 
+/** rea tools are raw JSON Schema; ReaTools.ts holds their caller checks. */
+const registerReaTools = Effect.fn("McpHttpServer.registerReaTools")(function* () {
+  const server = yield* McpServer.McpServer;
+  const rea = yield* ReaClient.ReaClient;
+  for (const { tool, handle } of ReaTools.REA_MCP_TOOLS) {
+    yield* server.addTool({
+      tool,
+      annotations: Context.empty(),
+      handle: (payload) =>
+        Effect.withFiber((fiber) =>
+          handle(
+            Context.getUnsafe(fiber.context, McpInvocationContext.McpInvocationContext),
+            payload,
+          ).pipe(Effect.provideService(ReaClient.ReaClient, rea)),
+        ),
+    });
+  }
+});
+
+export const layerReaToolRegistration = Layer.effectDiscard(withToolAnalytics(registerReaTools()));
+
+/** `T3CODE_REA_TOOLS=off` drops them, and their tool-list cost, from every thread. */
+const layerReaTools =
+  process.env.T3CODE_REA_TOOLS === "off"
+    ? Layer.empty
+    : layerReaToolRegistration.pipe(Layer.provide(ReaClient.layer));
+
 /** Every tool the T3 MCP server advertises. AgentContextBudget.test.ts measures this set. */
 export const layerTools = Layer.mergeAll(
   layerPreviewToolkit,
@@ -1205,6 +1234,7 @@ export const layerTools = Layer.mergeAll(
   layerPullRequestsToolkit,
   layerDeviceToolkit,
   layerHtmlToolkit,
+  layerReaTools,
 );
 
 export const layer = layerMcpTransport(layerTools);

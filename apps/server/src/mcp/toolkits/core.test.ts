@@ -60,6 +60,7 @@ import * as AttachmentHandlers from "./attachment/handlers.ts";
 import * as PeerForwarding from "../../peer/PeerForwarding.ts";
 import * as PeerLinkRequests from "../../peer/PeerLinkRequests.ts";
 import * as PeerLinks from "../../peer/PeerLinks.ts";
+import * as ReaClient from "../../rea/ReaClient.ts";
 
 const layerOrchestratorToolkit = McpHttpServer.layerOrchestratorToolkit.pipe(
   Layer.provide(Layer.mock(ThreadLaunchService.ThreadLaunchService)({})),
@@ -250,6 +251,56 @@ it("bounds public command rejections and redacts internal dispatch causes", () =
     message: "The operation could not be completed.",
   });
 });
+
+const reaCalls: Array<{ readonly sessionKey: string; readonly tool: string }> = [];
+it.effect("passes rea results through and keeps rea to thread callers", () =>
+  Effect.gen(function* () {
+    const server = yield* McpServer.McpServer;
+    const call = (name: string, invocation: McpInvocationContext.McpInvocationScope) =>
+      server
+        .callTool({ name, arguments: {} })
+        .pipe(
+          Effect.provideService(McpInvocationContext.McpInvocationContext, invocation),
+          Effect.provideService(McpSchema.McpServerClient, client),
+        );
+    const readOnlyClient = {
+      ...scope,
+      client: { sessionId: "rea-client", label: "Claude Code", access: "read-only" as const },
+    };
+
+    const passed = yield* call("rea_binary_session", scope);
+    expect(passed.structuredContent).toEqual({ result: { open: false } });
+    expect(passed.content[0]).toMatchObject({ type: "image", mimeType: "image/png" });
+    expect((yield* call("rea_binary_session", { ...scope, thread: undefined })).isError).toBe(true);
+    expect((yield* call("rea_start_frida_session", readOnlyClient)).isError).toBe(true);
+    expect((yield* call("rea_search_strings", readOnlyClient)).isError).toBeFalsy();
+    expect(reaCalls).toEqual([
+      { sessionKey: threadId, tool: "binary_session" },
+      { sessionKey: threadId, tool: "search_strings" },
+    ]);
+  }).pipe(
+    Effect.provide(
+      McpHttpServer.layerReaToolRegistration.pipe(
+        Layer.provideMerge(McpServer.McpServer.layer),
+        Layer.provide(
+          Layer.succeed(
+            ReaClient.ReaClient,
+            ReaClient.ReaClient.of({
+              call: (sessionKey, tool) =>
+                Effect.sync(() => {
+                  reaCalls.push({ sessionKey, tool });
+                  return {
+                    content: [{ type: "image", data: "iVBORw0K", mimeType: "image/png" }],
+                    structuredContent: { result: { open: false } },
+                  };
+                }),
+            }),
+          ),
+        ),
+      ),
+    ),
+  ),
+);
 
 it.effect("returns an HTML render reference that Codex and Claude tool rows both carry", () =>
   Effect.gen(function* () {
