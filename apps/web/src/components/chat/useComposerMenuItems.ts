@@ -265,6 +265,13 @@ export function useComposerMenuItems({
           label: "/model",
           description: "Switch response model for this thread",
         },
+        {
+          id: "slash:boss",
+          type: "slash-command",
+          command: "boss",
+          label: "/boss",
+          description: "Toggle boss mode: helpers do the work, you get a short card back",
+        },
         ...(planModeUiEnabled
           ? ([
               {

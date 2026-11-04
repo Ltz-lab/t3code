@@ -196,6 +196,8 @@ import { readThreadShell } from "~/state/entities";
 import { useLinkedEnvironments } from "~/state/peerLinks";
 import { encodeComposerContextFragment } from "@t3tools/shared/composerContextClipboard";
 import type { ComposerContextRecord, ThreadPullRequestLink } from "@t3tools/contracts";
+import { BOSS_MODE_TAG } from "@t3tools/contracts";
+import { useThreadActions } from "~/hooks/useThreadActions";
 import { threadContextAttachment } from "~/lib/threadContextAttachment";
 import {
   type ComposerCommandItem,
@@ -994,6 +996,7 @@ export function ChatComposer(props: ChatComposerProps) {
 
   const selectedPromptEffort = composerProviderState.promptEffort;
   const selectedModelOptionsForDispatch = composerProviderState.modelOptionsForDispatch;
+  const { setThreadBossMode } = useThreadActions();
   const { enabled: planModeUiEnabled, interactionMode } = resolveComposerInteractionMode({
     planModeEnabled: settings.planModeEnabled,
     provider: selectedProviderStatus,
@@ -2017,6 +2020,26 @@ export function ChatComposer(props: ChatComposerProps) {
           { expectedText: snapshot.value.slice(trigger.rangeStart, trigger.rangeEnd) },
         );
         if (applied) setComposerHighlightedItemId(null);
+        return;
+      }
+      if (item.command === "boss") {
+        const applied = applyPromptReplacement(trigger.rangeStart, trigger.rangeEnd, "", {
+          expectedText: snapshot.value.slice(trigger.rangeStart, trigger.rangeEnd),
+        });
+        if (applied) setComposerHighlightedItemId(null);
+        const shell = readThreadShell(routeThreadRef);
+        if (!shell) {
+          toastManager.add({ type: "info", title: "Send a first message, then /boss" });
+          return;
+        }
+        const enabled = shell.tags?.includes(BOSS_MODE_TAG) !== true;
+        void setThreadBossMode(routeThreadRef, enabled).then((result) =>
+          toastManager.add(
+            result._tag === "Success"
+              ? { type: "success", title: enabled ? "Boss mode on" : "Boss mode off" }
+              : { type: "error", title: "Could not change boss mode" },
+          ),
+        );
         return;
       }
       if (!planModeUiEnabled) return;

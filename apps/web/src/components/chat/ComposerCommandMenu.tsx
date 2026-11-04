@@ -24,6 +24,7 @@ import {
   SearchXIcon,
   TerminalIcon,
   type LucideIcon,
+  CrownIcon,
 } from "lucide-react";
 import {
   Children,
@@ -173,6 +174,7 @@ const SLASH_COMMAND_ICONS: Record<ComposerSlashCommand, LucideIcon> = {
   default: HammerIcon,
   side: MessageCircleQuestionIcon,
   btw: MessageCircleQuestionIcon,
+  boss: CrownIcon,
 };
 
 export const ComposerCommandMenu = memo(function ComposerCommandMenu(props: {
