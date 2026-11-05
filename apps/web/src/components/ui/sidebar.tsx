@@ -80,6 +80,9 @@ type SidebarInstanceContextProps = {
 };
 
 const SidebarContext = React.createContext<SidebarContextProps | null>(null);
+/** How far past its minimum width a drag has to go before the sidebar collapses. */
+const SIDEBAR_DRAG_COLLAPSE_DISTANCE_PX = 80;
+
 const SidebarInstanceContext = React.createContext<SidebarInstanceContextProps | null>(null);
 
 function useSidebar() {
@@ -448,7 +451,7 @@ function SidebarRail({
   const resolvedResizable = sidebarInstance?.resizable ?? null;
   const canResize = resolvedResizable !== null && open;
   const railLabel = canResize ? "Resize Sidebar" : "Toggle Sidebar";
-  const railTitle = canResize ? "Drag to resize sidebar" : "Toggle Sidebar";
+  const railTitle = canResize ? "Drag to resize sidebar, or drag it closed" : "Toggle Sidebar";
   const resize = useResizeDrag<HTMLButtonElement>((event) => {
     const options = resolvedResizable;
     if (!options || !open) return null;
@@ -477,12 +480,23 @@ function SidebarRail({
       element.style.setProperty("transition-duration", "0ms");
     });
     setTargetWidth(width);
+    let collapseQueued = false;
 
     return {
       width,
       edge: side === "left" ? "right" : "left",
-      bounds: { min: options.minWidth, max: options.maxWidth },
-      resize(nextWidth) {
+      // The lower bound is open so a drag far past the minimum can collapse the sidebar.
+      bounds: { min: 0, max: options.maxWidth },
+      resize(pointerWidth) {
+        if (pointerWidth < options.minWidth - SIDEBAR_DRAG_COLLAPSE_DISTANCE_PX) {
+          if (!collapseQueued) {
+            collapseQueued = true;
+            // Collapsing cancels this drag (onCollapse below), so leave the handler first.
+            queueMicrotask(toggleSidebar);
+          }
+          return width;
+        }
+        const nextWidth = Math.max(options.minWidth, pointerWidth);
         const accepted =
           options.shouldAcceptWidth?.({
             currentWidth: width,

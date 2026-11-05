@@ -41,6 +41,7 @@ import { Menu, MenuItem, MenuPopup, MenuShortcut, MenuTrigger } from "../ui/menu
 import { surfaceShortcutActionForKey } from "../RightPanelTabs";
 import { SURFACE_LAUNCHER_ENTRIES } from "../SurfaceLauncher";
 import { cn } from "~/lib/utils";
+import { useClientSettings } from "~/hooks/useSettings";
 import { textDirection } from "~/textDirection";
 import { GuestShareIndicator } from "./GuestShareControls";
 import { useLayoutPane } from "../../layout/layoutPaneContext";
@@ -103,6 +104,7 @@ function resolveRenameCommit(input: {
 
 // Delay the input-swallowing native menu through the double-click rename interval.
 const TITLE_MENU_OPEN_DELAY_MS = 500;
+const NO_SIBLING_TABS: ReturnType<typeof useLayoutPaneSiblingTabs> = { before: [], after: [] };
 
 const OPEN_BESIDE_MENU: ContextMenuItem<LayoutBesideKind>[] = [
   { id: "browser", label: "Browser", icon: "globe" },
@@ -146,7 +148,10 @@ export const ChatHeader = memo(function ChatHeader({
   const handleTabPointerDown = (event: React.PointerEvent) => {
     if (layoutTabId !== null) beginLayoutTabDrag(event, layoutTabId);
   };
-  const siblingTabs = useLayoutPaneSiblingTabs();
+  const paneSiblingTabs = useLayoutPaneSiblingTabs();
+  // Settings › Layout › Show tabs: off leaves only this thread's title in the notch.
+  const showPaneTabs = useClientSettings((settings) => settings.showPaneTabs);
+  const siblingTabs = showPaneTabs ? paneSiblingTabs : NO_SIBLING_TABS;
   const keybindings = useAtomValue(primaryServerKeybindingsAtom);
   const layoutMenuItems = () =>
     layoutTabId === null
@@ -471,7 +476,7 @@ export const ChatHeader = memo(function ChatHeader({
             </span>
           ) : null}
         </LayoutPaneTabStrip>
-        {activeProject ? (
+        {activeProject && showPaneTabs ? (
           <NewTabMenu
             projectName={activeProjectName ?? activeProject.title}
             newTabShortcutLabel={newTabShortcutLabel}

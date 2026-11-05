@@ -334,6 +334,12 @@ export const SETTINGS_SEARCH_ITEMS = [
     searchTerms: ["where new tabs open after the current tab at the end cmd+t"],
   },
   {
+    id: "layout-show-tabs",
+    title: "Show tabs",
+    to: "/settings/layout",
+    searchTerms: ["tab strip tabs hide notch plus new tab button"],
+  },
+  {
     id: "layout-when-no-room",
     title: "When it doesn't fit",
     to: "/settings/layout",

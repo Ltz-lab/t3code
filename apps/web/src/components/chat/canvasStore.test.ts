@@ -40,7 +40,8 @@ describe("chat canvas model", () => {
         detailsCardInlineOpen: true,
       }).detailsCardMode;
     expect(resolve(1400)).toBe("inline");
-    expect(resolve(900)).toBe("popover");
+    expect(resolve(900)).toBe("inline");
+    expect(resolve(700)).toBe("popover");
   });
 
   it("moves the card into a popover when a preview below it leaves too little height", () => {

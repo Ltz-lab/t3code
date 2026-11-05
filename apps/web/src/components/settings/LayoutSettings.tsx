@@ -188,6 +188,7 @@ export function LayoutSettings() {
           options={NEW_TAB_OPTIONS}
           onChange={(newTabPosition) => setBehavior({ newTabPosition })}
         />
+        <ShowTabsRow />
         <PlacementRow
           {...searchableSetting("layout-when-no-room")}
           title="When it doesn't fit"
@@ -201,6 +202,27 @@ export function LayoutSettings() {
       </SettingsSection>
       {isElectron && isMacPlatform(navigator.platform) ? <TrackpadSection /> : null}
     </SettingsPageContainer>
+  );
+}
+
+/** Off hides each pane's other tabs and its "+" button, leaving just the title. */
+function ShowTabsRow() {
+  const enabled = useClientSettings((settings) => settings.showPaneTabs);
+  const settingsHydrated = useClientSettingsHydrated();
+  return (
+    <SettingsRow
+      {...searchableSetting("layout-show-tabs")}
+      title="Show tabs"
+      description="Show a pane's other tabs and the + button next to its title."
+      control={
+        <Switch
+          aria-label="Show tabs"
+          checked={enabled}
+          disabled={!settingsHydrated}
+          onCheckedChange={(showPaneTabs) => updateClientSettings({ showPaneTabs })}
+        />
+      }
+    />
   );
 }
 

@@ -5,6 +5,9 @@ export const THREAD_DETAILS_CARD_GAP = 12;
 // The docked card is fixed; popovers and find bars use --thread-details-panel-width.
 const THREAD_DETAILS_CARD_WIDTH = 272;
 const THREAD_DETAILS_BOTTOM_GAP = 18;
+// The card docks once the chat keeps this much width beside it, so it stays up
+// in windows that aren't maximised instead of folding into a popover.
+const DOCKED_CARD_MIN_CHAT_WIDTH = 440;
 
 export function resolveThreadDetailsCardDensity(
   height: number,
@@ -31,7 +34,8 @@ export function resolveThreadDetailsCardLayout({
   const gap = THREAD_DETAILS_CARD_GAP;
   const width = THREAD_DETAILS_CARD_WIDTH;
   const x = container.width - width - gap;
-  if (x - DETAILS_CARD_CLEARANCE - lane.padding < lane.minChatWidth) return null;
+  const minChatWidth = Math.min(lane.minChatWidth, DOCKED_CARD_MIN_CHAT_WIDTH);
+  if (x - DETAILS_CARD_CLEARANCE - lane.padding < minChatWidth) return null;
   const y = gap + topInset;
   const height =
     overlapsDetailsCard && frame && frame.x + frame.width > x - gap && frame.x < x + width + gap

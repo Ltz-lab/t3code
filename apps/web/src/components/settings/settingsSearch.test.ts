@@ -243,6 +243,7 @@ describe("settings search targets", () => {
     "layout-side-pane-placement",
     "layout-side-pane-opens-on",
     "layout-new-tab-position",
+    "layout-show-tabs",
     "layout-when-no-room",
     "layout-three-finger-swipe",
   ])("keeps %s reachable from every settings scope", (id) => {
