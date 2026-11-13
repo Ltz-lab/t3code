@@ -72,7 +72,8 @@ export function NeedsYouDetail({
 }) {
   const { shell } = entry;
   const navigate = useNavigate();
-  const { canOperate, sendMessage, markAnswered } = useThreadAnswer(shell);
+  const { canOperate, canRewrite, sendMessage, rewriteMessage, markAnswered } =
+    useThreadAnswer(shell);
   const [fullReplyOpen, setFullReplyOpen] = useState(false);
   const summary = currentReplySummary(shell, readThreadReplySummary(shell));
   const working = entry.group === "working";
@@ -195,6 +196,7 @@ export function NeedsYouDetail({
           active={active}
           disabled={!canOperate}
           onSend={send}
+          rewrite={canRewrite ? rewriteMessage : null}
         />
       </div>
     </div>
