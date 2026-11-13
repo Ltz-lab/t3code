@@ -27,14 +27,14 @@ describe("buildReplySummaryPrompt", () => {
     expect([...schema.required].sort()).toEqual(Object.keys(ReplySummaryDraft.fields).sort());
   });
 
-  it("ties the replies to a pending question's options, in order", () => {
+  it("asks for no replies while a request is pending, and lists its options", () => {
     const { prompt } = buildReplySummaryPrompt({
       replyText: "Which theme should I use?",
       pendingRequest: { kind: "question", text: "Pick a theme", options: ["Blue", " ", "Green"] },
     });
 
-    expect(prompt).toContain("whatYouNeedToDo must describe it");
-    expect(prompt).toContain("The replies must be its options");
+    expect(prompt).toContain("whatYouNeedToDo must say in plain words what it asks");
+    expect(prompt).toContain("replies must be an empty list");
     expect(prompt).toContain("Its options:\n- Blue\n- Green");
   });
 });

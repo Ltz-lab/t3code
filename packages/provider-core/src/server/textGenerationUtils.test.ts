@@ -55,15 +55,18 @@ describe("sanitizeReplySummary", () => {
 
   it("fits over-long model output to the contract limits instead of failing", () => {
     const long = `${"word ".repeat(200)}end`;
-    const cleaned = sanitizeReplySummary({
-      whatHappened: long,
-      whatYouNeedToDo: `  Pick   one.\n `,
-      watchOut: "None",
-      replies: Array.from({ length: 5 }, (_, index) => ({
-        label: `Option number ${index} with a very long label text`,
-        message: long.repeat(3),
-      })),
-    });
+    const cleaned = sanitizeReplySummary(
+      {
+        whatHappened: long,
+        whatYouNeedToDo: `  Pick   one.\n `,
+        watchOut: "None",
+        replies: Array.from({ length: 5 }, (_, index) => ({
+          label: `Option number ${index} with a very long label text`,
+          message: long.repeat(3),
+        })),
+      },
+      { pendingRequest: false },
+    );
 
     expect(cleaned).not.toBeNull();
     expect(decodeReplySummaryDraft(cleaned)).toEqual(cleaned);
@@ -76,15 +79,18 @@ describe("sanitizeReplySummary", () => {
 
   it("drops replies without a label or message and keeps the rest in order", () => {
     expect(
-      sanitizeReplySummary({
-        ...summary,
-        replies: [
-          { label: "", message: "No label." },
-          { label: "Yes", message: "Yes, go ahead." },
-          { label: "No", message: "   " },
-          { label: "Later", message: "Wait until tomorrow." },
-        ],
-      })?.replies,
+      sanitizeReplySummary(
+        {
+          ...summary,
+          replies: [
+            { label: "", message: "No label." },
+            { label: "Yes", message: "Yes, go ahead." },
+            { label: "No", message: "   " },
+            { label: "Later", message: "Wait until tomorrow." },
+          ],
+        },
+        { pendingRequest: false },
+      )?.replies,
     ).toEqual([
       { label: "Yes", message: "Yes, go ahead." },
       { label: "Later", message: "Wait until tomorrow." },
@@ -92,7 +98,18 @@ describe("sanitizeReplySummary", () => {
   });
 
   it("returns null when there is nothing to say about the reply", () => {
-    expect(sanitizeReplySummary({ ...summary, whatHappened: "  " })).toBeNull();
+    expect(
+      sanitizeReplySummary({ ...summary, whatHappened: "  " }, { pendingRequest: false }),
+    ).toBeNull();
+  });
+
+  it("drops every reply while a request is pending", () => {
+    expect(
+      sanitizeReplySummary(
+        { ...summary, replies: [{ label: "Postgres", message: "Use Postgres." }] },
+        { pendingRequest: true },
+      )?.replies,
+    ).toEqual([]);
   });
 });
 
