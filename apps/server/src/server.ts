@@ -6,6 +6,8 @@ import * as StorageCleanup from "./storageCleanup.ts";
 import * as PullRequestSyncReactor from "./orchestration-v2/PullRequestSyncReactor.ts";
 import * as PullRequestWatchReactor from "./orchestration-v2/PullRequestWatchReactor.ts";
 import * as DelegatedTaskQuestionReactor from "./orchestration-v2/DelegatedTaskQuestionReactor.ts";
+import * as ReplySummaryGenerator from "./orchestration-v2/ReplySummaryGenerator.ts";
+import * as ReplySummaryReactor from "./orchestration-v2/ReplySummaryReactor.ts";
 // Effect wraps this raw Node HTTP server after its startup and write-error guards attach.
 // @effect-diagnostics nodeBuiltinImport:off
 import * as NodeHttp from "node:http";
@@ -660,6 +662,17 @@ const layerRuntimeCoreDependenciesBase = Layer.mergeAll(
       yield* service.start();
     }),
   ).pipe(Layer.provide(DelegatedTaskQuestionReactor.layer), Layer.provide(ProjectionStoreV2.layer)),
+  Layer.effectDiscard(
+    Effect.gen(function* () {
+      const service = yield* ReplySummaryReactor.ReplySummaryReactor;
+      yield* service.start();
+    }),
+  ).pipe(
+    Layer.provide(ReplySummaryReactor.layer),
+    // Placeholder until the model-backed generator that reads settings is wired in.
+    Layer.provide(ReplySummaryGenerator.layerDisabled),
+    Layer.provide(ProjectionStoreV2.layer),
+  ),
   ProviderUsageLimitsIngestion.layer,
   layerProviderInstallationRefresh,
   ReplayMarkers.layer,
