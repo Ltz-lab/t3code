@@ -1,5 +1,6 @@
-import { useNavigate } from "@tanstack/react-router";
+import { useLocation, useNavigate } from "@tanstack/react-router";
 import { InboxIcon } from "lucide-react";
+import { useEffect } from "react";
 
 import { cn } from "~/lib/utils";
 import { useLayoutPane } from "~/layout/layoutPaneContext";
@@ -7,9 +8,12 @@ import { useLayoutPageLocation } from "~/layout/pageNavigation";
 import { workspaceAreaProps } from "../../lib/workspaceFocus";
 import { PANE_BODY_UNDER_HEADER_CLASS } from "../PaneNotch";
 import { SettingsPaneHeader, SettingsTabNotch } from "../settings/SettingsTabNotch";
-import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "../ui/empty";
+import { useAllEnvironmentShellsBootstrapped } from "../../state/entities";
+import { Button } from "../ui/button";
+import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "../ui/empty";
 import { SidebarInset } from "../ui/sidebar";
-import type { NeedsYouEntry } from "./needsYou.logic";
+import { Spinner } from "../ui/spinner";
+import { selectNeedsYouEntry, type NeedsYouEntry } from "./needsYou.logic";
 import { NeedsYouDetail } from "./NeedsYouDetail";
 import { needsYouEntryKey, NeedsYouList } from "./NeedsYouList";
 import { validateNeedsYouSearch, type NeedsYouSearch } from "./needsYouSearch";
@@ -27,16 +31,12 @@ export function NeedsYouPage() {
   const search = validateNeedsYouSearch(location.search);
   const navigate = useNavigate({ from: "/needs-you" });
   const groups = useNeedsYouGroups();
-  const entries = [...groups.needsYou, ...groups.working, ...groups.done];
-  const chosen =
-    search.environmentId === undefined
-      ? undefined
-      : entries.find(
-          (entry) =>
-            entry.shell.environmentId === search.environmentId &&
-            entry.shell.id === search.threadId,
-        );
-  const selected = chosen ?? groups.needsYou[0] ?? null;
+  const bootstrapped = useAllEnvironmentShellsBootstrapped();
+  // Page tabs read their own URL; only write the search while this page holds the browser URL.
+  const holdsUrl = useLocation().pathname === "/needs-you";
+  const selection = selectNeedsYouEntry(groups, search);
+  const selected = selection.kind === "entry" ? selection.entry : null;
+  const next = groups.needsYou[0] ?? null;
   const select = (entry: NeedsYouEntry) =>
     void navigate({
       to: "/needs-you",
@@ -46,6 +46,18 @@ export function NeedsYouPage() {
       }),
       replace: true,
     });
+  const autoSelected = selection.kind === "entry" && !selection.fromUrl ? selection.entry : null;
+  const autoEnvironmentId = autoSelected?.shell.environmentId ?? null;
+  const autoThreadId = autoSelected?.shell.id ?? null;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Pin the first thread shown in the router's URL, so it stays put when the list changes under it.
+  useEffect(() => {
+    if (autoEnvironmentId === null || autoThreadId === null || !holdsUrl) return;
+    void navigate({
+      to: "/needs-you",
+      search: (): NeedsYouSearch => ({ environmentId: autoEnvironmentId, threadId: autoThreadId }),
+      replace: true,
+    });
+  }, [autoEnvironmentId, autoThreadId, holdsUrl, navigate]);
 
   return (
     <SidebarInset className="h-full min-h-0 overflow-hidden overscroll-y-none">
@@ -82,7 +94,29 @@ export function NeedsYouPage() {
             data-surface-reaches-under-header=""
             className={cn(SCROLL_BODY_CLASS, "flex flex-1 flex-col pt-under-header-6")}
           >
-            {selected === null ? (
+            {selection.kind === "gone" ? (
+              bootstrapped ? (
+                <Empty>
+                  <EmptyHeader>
+                    <EmptyTitle>This one is done</EmptyTitle>
+                    <EmptyDescription>
+                      {next === null
+                        ? "It no longer needs you, and nothing else does right now."
+                        : "It no longer needs you."}
+                    </EmptyDescription>
+                  </EmptyHeader>
+                  {next === null ? null : (
+                    <EmptyContent>
+                      <Button onClick={() => select(next)}>Go to the next one</Button>
+                    </EmptyContent>
+                  )}
+                </Empty>
+              ) : (
+                <div className="flex flex-1 items-center justify-center">
+                  <Spinner size="md" tone="muted" />
+                </div>
+              )
+            ) : selected === null ? (
               <Empty>
                 <EmptyHeader>
                   <EmptyTitle>Nothing needs you</EmptyTitle>

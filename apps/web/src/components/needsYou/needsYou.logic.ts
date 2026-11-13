@@ -145,6 +145,29 @@ export function currentReplySummary(
   return summary.requestId === pendingRequestId ? summary : null;
 }
 
+/** What the page shows: the thread the URL names, or the first one waiting when it names none. */
+export type NeedsYouSelection =
+  | { readonly kind: "entry"; readonly entry: NeedsYouEntry; readonly fromUrl: boolean }
+  /** The URL names a thread that is in no group anymore. */
+  | { readonly kind: "gone" }
+  | { readonly kind: "none" };
+
+export function selectNeedsYouEntry(
+  groups: NeedsYouGroups,
+  search: { readonly environmentId?: string; readonly threadId?: string },
+): NeedsYouSelection {
+  if (search.environmentId === undefined || search.threadId === undefined) {
+    const first = groups.needsYou[0];
+    return first === undefined ? { kind: "none" } : { kind: "entry", entry: first, fromUrl: false };
+  }
+  const entry = [...groups.needsYou, ...groups.working, ...groups.done].find(
+    (candidate) =>
+      candidate.shell.environmentId === search.environmentId &&
+      candidate.shell.id === search.threadId,
+  );
+  return entry === undefined ? { kind: "gone" } : { kind: "entry", entry, fromUrl: true };
+}
+
 /** A single question with fixed choices that one tap on a choice can answer. */
 export function canTapQuestionChoice(request: ThreadPendingUserInput): boolean {
   const [question] = request.questions;

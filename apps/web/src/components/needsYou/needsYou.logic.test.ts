@@ -21,6 +21,7 @@ import {
   currentReplySummary,
   groupNeedsYouThreads,
   needsYouAnswerMode,
+  selectNeedsYouEntry,
   typedQuestionAnswers,
 } from "./needsYou.logic";
 
@@ -192,6 +193,34 @@ describe("currentReplySummary", () => {
     ["a request already answered", thread("a"), summary("run-a", "req-1"), false],
   ])("a summary of %s is current: %s", (_label, shell, candidate, current) => {
     expect(currentReplySummary(shell, candidate)).toBe(current ? candidate : null);
+  });
+});
+
+describe("selectNeedsYouEntry", () => {
+  const groups = groupNeedsYouThreads(
+    [thread("waiting", { lastVisitedAt: "2026-01-01T00:01:00.000Z" }), thread("seen")],
+    {
+      delegatedUnderParent: new Set(),
+      lastVisitedAtOf: (shell) => shell.lastVisitedAt ?? undefined,
+    },
+  );
+  const shown = (search: { environmentId?: string; threadId?: string }) => {
+    const selection = selectNeedsYouEntry(groups, search);
+    return selection.kind === "entry"
+      ? [selection.entry.shell.id, selection.fromUrl ? "from url" : "picked"]
+      : selection.kind;
+  };
+
+  it.each([
+    ["no thread in the URL picks the first one waiting", {}, ["waiting", "picked"]],
+    ["a listed thread stays", { environmentId, threadId: "seen" }, ["seen", "from url"]],
+    [
+      "a thread in no group is gone, never swapped",
+      { environmentId, threadId: "answered" },
+      "gone",
+    ],
+  ])("%s", (_label, search, expected) => {
+    expect(shown(search)).toEqual(expected);
   });
 });
 
