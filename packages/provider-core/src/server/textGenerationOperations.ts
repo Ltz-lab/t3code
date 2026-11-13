@@ -43,7 +43,9 @@ export const replySummaryOperation = (input: ReplySummaryGenerationInput) => ({
     ...buildReplySummaryPrompt(input),
   },
   finish: (generated: Parameters<typeof sanitizeReplySummary>[0]) => {
-    const summary = sanitizeReplySummary(generated);
+    const summary = sanitizeReplySummary(generated, {
+      pendingRequest: input.pendingRequest !== undefined,
+    });
     return summary === null
       ? Effect.fail(
           new TextGenerationError({

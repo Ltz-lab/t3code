@@ -1,3 +1,4 @@
+import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
 import {
   CommandId,
@@ -14,11 +15,14 @@ import {
   TurnItemId,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 
+import * as ServerConfig from "../config.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import { CodexProviderCapabilitiesV2 } from "./Adapters/CodexAdapterV2.ts";
 import * as EffectOutbox from "./EffectOutbox.ts";
@@ -63,11 +67,12 @@ const draft: ReplySummaryDraft = {
   replies: [{ label: "Ship it", message: "Open a pull request." }],
 };
 
-/** Records every call; `answer` decides each call's result in order. */
+/** Records every call; `answer` decides each call's result from its number and input. */
 const withGenerator = (
   calls: Array<GeneratorInput>,
   answer: (
     call: number,
+    input: GeneratorInput,
   ) => Effect.Effect<
     Option.Option<ReplySummaryDraft>,
     ReplySummaryGenerator.ReplySummaryGenerationError
@@ -75,26 +80,35 @@ const withGenerator = (
 ) =>
   Effect.provide(
     ReplySummaryReactor.layer.pipe(
-      Layer.provide(
+      Layer.provideMerge(
         Layer.succeed(ReplySummaryGenerator.ReplySummaryGenerator, {
           generate: (input) => {
             calls.push(input);
-            return answer(calls.length);
+            return answer(calls.length, input);
           },
         }),
+      ),
+      Layer.provideMerge(
+        Layer.effect(
+          ServerConfig.ServerConfig,
+          ProviderReplayHarness.makeReplayServerConfig("reply-summary").pipe(Effect.orDie),
+        ).pipe(Layer.provideMerge(NodeServices.layer)),
       ),
       Layer.provideMerge(layerOrchestration),
     ),
   );
 
-const createThread = Effect.fn("test.createThread")(function* (threadId: ThreadId) {
+const createThread = Effect.fn("test.createThread")(function* (
+  threadId: ThreadId,
+  title = "Fix login",
+) {
   const orchestrator = yield* Orchestrator.OrchestratorV2;
   yield* orchestrator.dispatch({
     type: "thread.create",
     commandId: CommandId.make(`create:${threadId}`),
     threadId,
     projectId: ProjectId.make("project:reply-summary"),
-    title: "Fix login",
+    title,
     modelSelection,
     runtimeMode: "full-access",
     interactionMode: "default",
@@ -174,6 +188,96 @@ const endRun = Effect.fn("test.endRun")(function* (
   return runEvent;
 });
 
+/** Writes a pending question on the run and returns the request event the reactor reads. */
+const askQuestion = Effect.fn("test.askQuestion")(function* (run: OrchestrationV2Run) {
+  const eventSink = yield* EventSink.EventSinkV2;
+  const now = yield* DateTime.now;
+  const requestId = RuntimeRequestId.make(`request:${run.id}`);
+  const question = {
+    id: EventId.make(`event:${run.id}:question`),
+    type: "runtime-request.updated",
+    threadId: run.threadId,
+    runId: run.id,
+    occurredAt: now,
+    payload: {
+      id: requestId,
+      nodeId: run.rootNodeId!,
+      providerTurnId: null,
+      nativeRequestRef: null,
+      kind: "user_input",
+      status: "pending",
+      responseCapability: { type: "message" },
+      createdAt: now,
+      resolvedAt: null,
+    },
+  } satisfies OrchestrationV2DomainEvent;
+  yield* eventSink.write({
+    events: [
+      {
+        id: EventId.make(`event:${run.id}:question-item`),
+        type: "turn-item.updated",
+        threadId: run.threadId,
+        runId: run.id,
+        occurredAt: now,
+        payload: {
+          id: TurnItemId.make(`turn-item:${run.id}:question`),
+          threadId: run.threadId,
+          runId: run.id,
+          nodeId: run.rootNodeId,
+          providerThreadId: null,
+          providerTurnId: null,
+          nativeItemRef: null,
+          parentItemId: null,
+          ordinal: 1,
+          status: "waiting",
+          title: null,
+          startedAt: now,
+          completedAt: null,
+          updatedAt: now,
+          type: "user_input_request",
+          requestId,
+          questions: [
+            {
+              id: "0",
+              header: "Database",
+              question: "Which database should I use?",
+              options: [
+                { label: "Postgres", description: "Managed" },
+                { label: "SQLite", description: "Local file" },
+              ],
+            },
+          ],
+        },
+      },
+      question,
+    ],
+  });
+  return question;
+});
+
+const answerQuestion = Effect.fn("test.answerQuestion")(function* (
+  question: Effect.Success<ReturnType<typeof askQuestion>>,
+) {
+  const eventSink = yield* EventSink.EventSinkV2;
+  const now = yield* DateTime.now;
+  const answered = {
+    ...question,
+    id: EventId.make(`${question.id}:answered`),
+    occurredAt: now,
+    payload: { ...question.payload, status: "resolved" as const, resolvedAt: now },
+  } satisfies OrchestrationV2DomainEvent;
+  yield* eventSink.write({ events: [answered] });
+  return answered;
+});
+
+/** Waits for the thread's persisted summary event, without waiting on any other job. */
+const awaitSummaryEvent = Effect.fn("test.awaitSummaryEvent")(function* (threadId: ThreadId) {
+  const eventSink = yield* EventSink.EventSinkV2;
+  yield* eventSink
+    .stream({ threadId, eventType: "thread.reply-summary-updated" })
+    .pipe(Stream.runHead);
+});
+
 const shellSummary = Effect.fn("test.shellSummary")(function* (threadId: ThreadId) {
   const projections = yield* ProjectionStore.ProjectionStoreV2;
   return (yield* projections.getThreadShell(threadId))?.replySummary ?? null;
@@ -190,6 +294,7 @@ it.effect("records a summary once per finished run, and none for stopped or empt
     const completed = yield* endRun(first, "completed", "I fixed the login bug in auth.ts.");
     yield* reactor.handle(completed);
     yield* reactor.handle(completed);
+    yield* reactor.drain;
     assert.deepEqual(calls, [
       {
         replyText: "I fixed the login bug in auth.ts.",
@@ -204,6 +309,7 @@ it.effect("records a summary once per finished run, and none for stopped or empt
     yield* reactor.handle(yield* endRun(stopped, "interrupted", "Half a reply"));
     const silent = yield* startRun(threadId, "silent");
     yield* reactor.handle(yield* endRun(silent, "completed", null));
+    yield* reactor.drain;
     assert.equal(calls.length, 1);
     assert.deepEqual(yield* shellSummary(threadId), summary);
   }).pipe(withGenerator(calls, () => Effect.succeedSome(draft)));
@@ -213,72 +319,12 @@ it.effect("summarises a pending question with the request it waits on", () => {
   const calls: Array<GeneratorInput> = [];
   return Effect.gen(function* () {
     const reactor = yield* ReplySummaryReactor.ReplySummaryReactor;
-    const eventSink = yield* EventSink.EventSinkV2;
     const threadId = ThreadId.make("thread:reply-summary-question");
     yield* createThread(threadId);
     const run = yield* startRun(threadId, "question");
-    const now = yield* DateTime.now;
-    const requestId = RuntimeRequestId.make("request:reply-summary");
-    const question = {
-      id: EventId.make("event:reply-summary-question"),
-      type: "runtime-request.updated",
-      threadId,
-      runId: run.id,
-      occurredAt: now,
-      payload: {
-        id: requestId,
-        nodeId: run.rootNodeId!,
-        providerTurnId: null,
-        nativeRequestRef: null,
-        kind: "user_input",
-        status: "pending",
-        responseCapability: { type: "message" },
-        createdAt: now,
-        resolvedAt: null,
-      },
-    } satisfies OrchestrationV2DomainEvent;
-    yield* eventSink.write({
-      events: [
-        {
-          id: EventId.make("event:reply-summary-question-item"),
-          type: "turn-item.updated",
-          threadId,
-          runId: run.id,
-          occurredAt: now,
-          payload: {
-            id: TurnItemId.make("turn-item:reply-summary-question"),
-            threadId,
-            runId: run.id,
-            nodeId: run.rootNodeId,
-            providerThreadId: null,
-            providerTurnId: null,
-            nativeItemRef: null,
-            parentItemId: null,
-            ordinal: 1,
-            status: "waiting",
-            title: null,
-            startedAt: now,
-            completedAt: null,
-            updatedAt: now,
-            type: "user_input_request",
-            requestId,
-            questions: [
-              {
-                id: "0",
-                header: "Database",
-                question: "Which database should I use?",
-                options: [
-                  { label: "Postgres", description: "Managed" },
-                  { label: "SQLite", description: "Local file" },
-                ],
-              },
-            ],
-          },
-        },
-        question,
-      ],
-    });
+    const question = yield* askQuestion(run);
     yield* reactor.handle(question);
+    yield* reactor.drain;
     assert.deepEqual(calls, [
       {
         replyText: "",
@@ -291,7 +337,10 @@ it.effect("summarises a pending question with the request it waits on", () => {
         lastUserMessage: "Please fix the login bug (question)",
       },
     ]);
-    assert.deepInclude(yield* shellSummary(threadId), { runId: run.id, requestId });
+    assert.deepInclude(yield* shellSummary(threadId), {
+      runId: run.id,
+      requestId: question.payload.id,
+    });
   }).pipe(withGenerator(calls, () => Effect.succeedSome(draft)));
 });
 
@@ -321,6 +370,7 @@ it.effect("skips subagent threads", () => {
     const task = (yield* projections.getThreadProjection(parentThreadId)).subagents[0]!;
     const childRun = (yield* projections.getThreadRecords(task.childThreadId!, ["runs"])).runs[0]!;
     yield* reactor.handle(yield* endRun(childRun, "completed", "Found three sources."));
+    yield* reactor.drain;
     assert.deepEqual(calls, []);
     assert.isNull(yield* shellSummary(task.childThreadId!));
   }).pipe(withGenerator(calls, () => Effect.succeedSome(draft)));
@@ -334,12 +384,15 @@ it.effect("records nothing when the generator has nothing, and survives a failed
     yield* createThread(threadId);
 
     yield* reactor.handle(yield* endRun(yield* startRun(threadId, "off"), "completed", "Done."));
+    yield* reactor.drain;
     assert.isNull(yield* shellSummary(threadId));
     yield* reactor.handle(yield* endRun(yield* startRun(threadId, "broken"), "failed", "Crashed."));
+    yield* reactor.drain;
     assert.isNull(yield* shellSummary(threadId));
 
     const recovered = yield* startRun(threadId, "recovered");
     yield* reactor.handle(yield* endRun(recovered, "completed", "Fixed it."));
+    yield* reactor.drain;
     assert.equal(calls.length, 3);
     assert.deepInclude(yield* shellSummary(threadId), { runId: recovered.id });
   }).pipe(
@@ -411,7 +464,9 @@ it.effect("catches up only replies that finished in the last day without a summa
     );
 
     yield* reactor.catchUp;
+    yield* reactor.drain;
     yield* reactor.catchUp;
+    yield* reactor.drain;
     assert.deepEqual(
       calls.map((call) => call.replyText),
       ["Recent answer."],
@@ -419,4 +474,209 @@ it.effect("catches up only replies that finished in the last day without a summa
     assert.deepInclude(yield* shellSummary(recentThreadId), { runId: recent.id });
     assert.isNull(yield* shellSummary(oldThreadId));
   }).pipe(withGenerator(calls, () => Effect.succeedSome(draft)));
+});
+
+it.effect("a slow summary for one thread does not hold up another thread's", () => {
+  const calls: Array<GeneratorInput> = [];
+  const releaseSlow = Deferred.makeUnsafe<void>();
+  return Effect.gen(function* () {
+    const reactor = yield* ReplySummaryReactor.ReplySummaryReactor;
+    const slowThreadId = ThreadId.make("thread:reply-summary-slow");
+    const fastThreadId = ThreadId.make("thread:reply-summary-fast");
+    yield* createThread(slowThreadId, "Slow");
+    yield* createThread(fastThreadId, "Fast");
+    const slowRun = yield* startRun(slowThreadId, "slow");
+    const fastRun = yield* startRun(fastThreadId, "fast");
+
+    yield* reactor.handle(yield* endRun(slowRun, "completed", "Slow answer."));
+    yield* reactor.handle(yield* endRun(fastRun, "completed", "Fast answer."));
+    yield* awaitSummaryEvent(fastThreadId);
+    assert.deepInclude(yield* shellSummary(fastThreadId), { runId: fastRun.id });
+    assert.isNull(yield* shellSummary(slowThreadId));
+
+    yield* Deferred.succeed(releaseSlow, undefined);
+    yield* reactor.drain;
+    assert.deepInclude(yield* shellSummary(slowThreadId), { runId: slowRun.id });
+  }).pipe(
+    withGenerator(calls, (_call, input) =>
+      input.threadTitle === "Slow"
+        ? Deferred.await(releaseSlow).pipe(Effect.as(Option.some(draft)))
+        : Effect.succeedSome(draft),
+    ),
+  );
+});
+
+it.effect("a newer event for a thread interrupts its running summary and replaces it", () => {
+  const calls: Array<GeneratorInput> = [];
+  const firstStarted = Deferred.makeUnsafe<void>();
+  const firstInterrupted = Deferred.makeUnsafe<void>();
+  return Effect.gen(function* () {
+    const reactor = yield* ReplySummaryReactor.ReplySummaryReactor;
+    const threadId = ThreadId.make("thread:reply-summary-replaced");
+    yield* createThread(threadId);
+    yield* reactor.handle(yield* endRun(yield* startRun(threadId, "older"), "completed", "Old."));
+    yield* Deferred.await(firstStarted);
+
+    const newer = yield* startRun(threadId, "newer");
+    yield* reactor.handle(yield* endRun(newer, "completed", "New."));
+    yield* Deferred.await(firstInterrupted);
+    yield* reactor.drain;
+    assert.deepEqual(
+      calls.map((call) => call.replyText),
+      ["Old.", "New."],
+    );
+    assert.deepInclude(yield* shellSummary(threadId), { runId: newer.id });
+  }).pipe(
+    withGenerator(calls, (call) =>
+      call === 1
+        ? Deferred.succeed(firstStarted, undefined).pipe(
+            Effect.andThen(Effect.never),
+            Effect.onInterrupt(() => Deferred.succeed(firstInterrupted, undefined)),
+          )
+        : Effect.succeedSome(draft),
+    ),
+  );
+});
+
+it.effect("runs at most three model calls at once", () => {
+  const calls: Array<GeneratorInput> = [];
+  const threeStarted = Deferred.makeUnsafe<void>();
+  const release = Deferred.makeUnsafe<void>();
+  let running = 0;
+  let mostRunning = 0;
+  return Effect.gen(function* () {
+    const reactor = yield* ReplySummaryReactor.ReplySummaryReactor;
+    for (const key of ["a", "b", "c", "d"]) {
+      const threadId = ThreadId.make(`thread:reply-summary-cap-${key}`);
+      yield* createThread(threadId);
+      yield* reactor.handle(yield* endRun(yield* startRun(threadId, key), "completed", "Done."));
+    }
+    yield* Deferred.await(threeStarted);
+    assert.equal(calls.length, 3);
+
+    yield* Deferred.succeed(release, undefined);
+    yield* reactor.drain;
+    assert.equal(calls.length, 4);
+    assert.equal(mostRunning, 3);
+  }).pipe(
+    withGenerator(calls, (call) =>
+      Effect.gen(function* () {
+        running += 1;
+        mostRunning = Math.max(mostRunning, running);
+        if (call === 3) yield* Deferred.succeed(threeStarted, undefined);
+        yield* Deferred.await(release);
+        running -= 1;
+        return Option.some(draft);
+      }),
+    ),
+  );
+});
+
+it.effect("catch-up and a live event for the same run make one model call", () => {
+  const calls: Array<GeneratorInput> = [];
+  const started = Deferred.makeUnsafe<void>();
+  const release = Deferred.makeUnsafe<void>();
+  return Effect.gen(function* () {
+    const reactor = yield* ReplySummaryReactor.ReplySummaryReactor;
+    const threadId = ThreadId.make("thread:reply-summary-startup");
+    yield* createThread(threadId);
+    const run = yield* startRun(threadId, "startup");
+    const completed = yield* endRun(run, "completed", "Finished during startup.");
+
+    yield* reactor.catchUp;
+    yield* Deferred.await(started);
+    yield* reactor.handle(completed);
+    yield* Deferred.succeed(release, undefined);
+    yield* reactor.drain;
+    assert.equal(calls.length, 1);
+    assert.deepInclude(yield* shellSummary(threadId), { runId: run.id, requestId: null });
+  }).pipe(
+    withGenerator(calls, () =>
+      Deferred.succeed(started, undefined).pipe(
+        Effect.andThen(Deferred.await(release)),
+        Effect.as(Option.some(draft)),
+      ),
+    ),
+  );
+});
+
+it.effect("catches up a finished run whose stored summary was for its answered question", () => {
+  const calls: Array<GeneratorInput> = [];
+  return Effect.gen(function* () {
+    const reactor = yield* ReplySummaryReactor.ReplySummaryReactor;
+    const threadId = ThreadId.make("thread:reply-summary-answered");
+    yield* createThread(threadId);
+    const run = yield* startRun(threadId, "answered");
+    const question = yield* askQuestion(run);
+    yield* reactor.handle(question);
+    yield* reactor.drain;
+    assert.deepInclude(yield* shellSummary(threadId), { requestId: question.payload.id });
+
+    yield* answerQuestion(question);
+    yield* endRun(run, "completed", "I used Postgres.");
+    yield* reactor.catchUp;
+    yield* reactor.drain;
+    assert.deepEqual(
+      calls.map((call) => call.replyText),
+      ["", "I used Postgres."],
+    );
+    assert.deepInclude(yield* shellSummary(threadId), { runId: run.id, requestId: null });
+  }).pipe(withGenerator(calls, () => Effect.succeedSome(draft)));
+});
+
+it.effect("catches up a question that was already waiting while the server was down", () => {
+  const calls: Array<GeneratorInput> = [];
+  return Effect.gen(function* () {
+    const reactor = yield* ReplySummaryReactor.ReplySummaryReactor;
+    const threadId = ThreadId.make("thread:reply-summary-waiting");
+    yield* createThread(threadId);
+    const run = yield* startRun(threadId, "waiting");
+    const question = yield* askQuestion(run);
+
+    yield* reactor.catchUp;
+    yield* reactor.drain;
+    yield* reactor.catchUp;
+    yield* reactor.drain;
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0]?.pendingRequest?.text, "Which database should I use?");
+    assert.deepInclude(yield* shellSummary(threadId), {
+      runId: run.id,
+      requestId: question.payload.id,
+    });
+  }).pipe(withGenerator(calls, () => Effect.succeedSome(draft)));
+});
+
+it.effect("tries a failed summary once, across catch-up, live events and a restart", () => {
+  const calls: Array<GeneratorInput> = [];
+  return Effect.gen(function* () {
+    const reactor = yield* ReplySummaryReactor.ReplySummaryReactor;
+    const threadId = ThreadId.make("thread:reply-summary-attempted");
+    yield* createThread(threadId);
+    const completed = yield* endRun(
+      yield* startRun(threadId, "attempted"),
+      "completed",
+      "An answer the model cannot summarise.",
+    );
+
+    yield* reactor.catchUp;
+    yield* reactor.drain;
+    yield* reactor.catchUp;
+    yield* reactor.drain;
+    yield* reactor.handle(completed);
+    yield* reactor.drain;
+    assert.equal(calls.length, 1);
+
+    // A new reactor over the same state directory stands in for a server restart.
+    yield* Effect.gen(function* () {
+      const restarted = yield* ReplySummaryReactor.ReplySummaryReactor;
+      yield* restarted.catchUp;
+      yield* restarted.drain;
+    }).pipe(Effect.provide(ReplySummaryReactor.layer));
+    assert.equal(calls.length, 1);
+    assert.isNull(yield* shellSummary(threadId));
+  }).pipe(
+    withGenerator(calls, () =>
+      Effect.fail(new ReplySummaryGenerator.ReplySummaryGenerationError({ cause: "empty" })),
+    ),
+  );
 });

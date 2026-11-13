@@ -507,11 +507,9 @@ function pendingRequestSections(request: ReplySummaryPendingRequest | undefined)
   const what = request.kind === "approval" ? "approval request" : "question";
   return [
     "",
-    `The agent is waiting for the user to answer this ${what}. whatYouNeedToDo must describe it.${
-      options.length > 0
-        ? ` The replies must be its options, in the same order, one reply per option, at most ${REPLY_SUMMARY_LIMITS.replies}.`
-        : ""
-    }`,
+    `The agent is waiting for the user to answer this ${what}. whatYouNeedToDo must say in plain words what it asks${
+      options.length > 0 ? " and what the choices are" : ""
+    }. The user answers it with the app's own buttons, so replies must be an empty list.`,
     "<pending_request>",
     limitSection(request.text.trim() || "(no text)", 4_000),
     "</pending_request>",

@@ -113,16 +113,20 @@ function cleanLine(value: string | null, maxChars: number): string | null {
 }
 
 /** Fit a model's summary to the contract limits; null when it has nothing to say. */
-export function sanitizeReplySummary(raw: {
-  readonly whatHappened: string;
-  readonly whatYouNeedToDo: string | null;
-  readonly watchOut: string | null;
-  readonly replies: ReadonlyArray<{ readonly label: string; readonly message: string }>;
-}): ReplySummaryDraft | null {
+export function sanitizeReplySummary(
+  raw: {
+    readonly whatHappened: string;
+    readonly whatYouNeedToDo: string | null;
+    readonly watchOut: string | null;
+    readonly replies: ReadonlyArray<{ readonly label: string; readonly message: string }>;
+  },
+  options: { readonly pendingRequest: boolean },
+): ReplySummaryDraft | null {
   const whatHappened = cleanLine(raw.whatHappened, REPLY_SUMMARY_LIMITS.block);
   if (whatHappened === null) return null;
   const replies: ReplySummaryReply[] = [];
-  for (const reply of raw.replies) {
+  // A pending request is answered with its own buttons; a tapped reply would start a new turn.
+  for (const reply of options.pendingRequest ? [] : raw.replies) {
     const label = cleanLine(reply.label, REPLY_SUMMARY_LIMITS.label);
     const message = reply.message.trim();
     if (label === null || message.length === 0) continue;
