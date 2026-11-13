@@ -21,6 +21,7 @@ import {
   MessageId,
   EnvironmentId,
   NodeId,
+  ForwardCompatibleOptional,
   ForwardCompatibleUnion,
   ForwardCompatibleUnionArray,
   hasUnknownUnionTag,
@@ -45,6 +46,7 @@ import { AuthMcpClientAccess } from "./auth.ts";
 import { ChatAttachment } from "./chatAttachment.ts";
 import { ThreadGuestShare } from "./guestShare.ts";
 import { StoredThreadTags, ThreadTag } from "./threadTags.ts";
+import { ReplySummary } from "./replySummary.ts";
 import {
   OrchestrationSearchThreadsInput,
   OrchestrationSearchThreadsResult,
@@ -492,6 +494,8 @@ export const OrchestrationV2AppThread = Schema.Struct({
   activeOrderKey: Schema.optional(Schema.NullOr(TrimmedNonEmptyString)),
   /** Absent on threads written before tags existed; read as empty. */
   tags: Schema.optional(StoredThreadTags),
+  /** Plain-words summary of the latest reply; absent on older threads, dropped when unreadable. */
+  replySummary: ForwardCompatibleOptional(Schema.NullOr(ReplySummary)),
   lastVisitedAt: Schema.NullOr(Schema.DateTimeUtc).pipe(
     Schema.withDecodingDefault(Effect.succeed(null)),
   ),
@@ -1885,6 +1889,7 @@ export const OrchestrationV2DomainEvent = Schema.Union([
       "thread.pin-reordered",
       "thread.active-reordered",
       "thread.tags-updated",
+      "thread.reply-summary-updated",
       "thread.visited",
       "thread.marked-unread",
       "thread.metadata-updated",
@@ -2139,6 +2144,8 @@ export const OrchestrationV2ThreadShell = Schema.Struct({
   activeOrderKey: Schema.optional(Schema.NullOr(TrimmedNonEmptyString)),
   /** Absent on threads written before tags existed; read as empty. */
   tags: Schema.optional(StoredThreadTags),
+  /** Plain-words summary of the latest reply; absent on older threads, dropped when unreadable. */
+  replySummary: ForwardCompatibleOptional(Schema.NullOr(ReplySummary)),
   lastVisitedAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtc)),
   opens: Schema.optional(LenientThreadOpens),
   titleRegeneration: Schema.optional(
@@ -2776,6 +2783,7 @@ export const OrchestrationV2DomainEventJson = Schema.Union([
       "thread.pin-reordered",
       "thread.active-reordered",
       "thread.tags-updated",
+      "thread.reply-summary-updated",
       "thread.visited",
       "thread.marked-unread",
       "thread.pull-request-synced",
@@ -3500,6 +3508,13 @@ const OrchestrationV2InternalCommand = Schema.Union([
     requestId: RuntimeRequestId,
   }),
   /** The provider did not confirm a Stop of this turn in time. */
+  /** Replaces the thread's reply summary; rejected unless `summary.runId` is the latest run. */
+  Schema.Struct({
+    type: Schema.Literal("thread.reply-summary.record"),
+    commandId: CommandId,
+    threadId: ThreadId,
+    summary: ReplySummary,
+  }),
   Schema.Struct({
     type: Schema.Literal("thread.interrupt.unresponsive"),
     commandId: CommandId,

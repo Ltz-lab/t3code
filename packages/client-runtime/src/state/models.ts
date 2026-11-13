@@ -183,6 +183,8 @@ export interface EnvironmentThreadShell {
   readonly pinnedAt: string | null;
   readonly autoSettleDisabledAt?: string | null;
   readonly tags?: ReadonlyArray<string>;
+  /** Plain-words summary of the latest reply or pending question; null when there is none. */
+  readonly replySummary: import("@t3tools/contracts").ReplySummary | null;
   readonly pinOrderKey: string | null;
   readonly activeOrderKey: string | null;
   readonly pullRequests: ReadonlyArray<import("@t3tools/contracts").ThreadPullRequestLink>;
@@ -336,6 +338,7 @@ export function presentThreadShell(
     pinnedAt: nullableIso(thread.pinnedAt ?? null),
     autoSettleDisabledAt: nullableIso(thread.autoSettleDisabledAt ?? null),
     ...(thread.tags === undefined || thread.tags.length === 0 ? {} : { tags: thread.tags }),
+    replySummary: thread.replySummary ?? null,
     pinOrderKey: thread.pinOrderKey ?? null,
     activeOrderKey: thread.activeOrderKey ?? null,
     ...(thread.lastVisitedAt === undefined

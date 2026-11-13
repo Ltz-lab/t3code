@@ -600,6 +600,7 @@ function commandThreadId(command: OrchestrationV2ServerCommand): ThreadId {
     case "checkpoint.rollback.fail":
     case "thread.background-work.settle":
     case "thread.interrupt.unresponsive":
+    case "thread.reply-summary.record":
     case "thread.stop":
     case "provider.switch":
       return command.threadId;
@@ -3007,6 +3008,54 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         events,
         effects,
       );
+    },
+  );
+
+  // A slow summary must not replace the state of a newer run or an answered request.
+  const dispatchReplySummaryRecord = Effect.fn("orchestrationV2.dispatch.replySummaryRecord")(
+    function* (
+      command: Extract<
+        OrchestrationV2ServerCommand,
+        { readonly type: "thread.reply-summary.record" }
+      >,
+      events: Ref.Ref<Array<OrchestrationV2DomainEvent>>,
+    ) {
+      const thread = yield* projectionStore
+        .getThread(command.threadId)
+        .pipe(
+          Effect.mapError(
+            (cause) => new OrchestratorProjectionError({ threadId: command.threadId, cause }),
+          ),
+        );
+      const { runs, runtimeRequests } = yield* projectionStore
+        .getThreadRecords(command.threadId, ["runs", "runtimeRequests"])
+        .pipe(mapDispatchError(command));
+      const { runId, requestId } = command.summary;
+      const stale =
+        thread.deletedAt !== null ||
+        latestExecutedRun(runs)?.id !== runId ||
+        (requestId !== null &&
+          !runtimeRequests.some(
+            (request) => request.id === requestId && request.status === "pending",
+          ));
+      if (stale) {
+        return yield* new OrchestratorDispatchError({
+          commandId: command.commandId,
+          commandType: command.type,
+          cause: `Reply summary for run ${runId} is stale.`,
+        });
+      }
+      yield* emit(
+        events,
+        command,
+      )({
+        type: "thread.reply-summary-updated",
+        threadId: command.threadId,
+        runId,
+        providerInstanceId: thread.providerInstanceId,
+        occurredAt: yield* DateTime.now,
+        payload: { ...thread, replySummary: command.summary },
+      });
     },
   );
 
@@ -13234,6 +13283,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         break;
       case "thread.pull-request-watch.sync":
         yield* dispatchPullRequestWatchSync(command, events, effects);
+        break;
+      case "thread.reply-summary.record":
+        yield* dispatchReplySummaryRecord(command, events);
         break;
       case "thread.guest-share.open":
       case "thread.guest-share.redeem":
