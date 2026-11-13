@@ -387,6 +387,12 @@ export function createThreadEnvironmentAtoms<R, E>(
       scheduler,
       concurrency,
     }),
+    // Parallel: a slow model call must not hold the thread's serial key ahead of Stop.
+    rewriteReply: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:commands:thread:rewrite-reply",
+      tag: WS_METHODS.threadsRewriteReply,
+      scheduler,
+    }),
   };
   const optimistic = createOptimisticThreadLifecycle(snapshotAtom);
   return {
