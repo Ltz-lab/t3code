@@ -1,7 +1,13 @@
 import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
-import { ChartNoAxesColumnIcon, PlusIcon, SettingsIcon, SquareDashedIcon } from "lucide-react";
+import {
+  ChartNoAxesColumnIcon,
+  InboxIcon,
+  PlusIcon,
+  SettingsIcon,
+  SquareDashedIcon,
+} from "lucide-react";
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 
 import { useBrowserDefaults } from "../browser/browserDefaults";
@@ -356,6 +362,12 @@ function NewTabLauncherBody({
         ) : null}
         <div aria-hidden className="h-2 shrink-0" />
         <DraftProjectGroupLabel>Open a page</DraftProjectGroupLabel>
+        <DraftProjectRow
+          icon={<InboxIcon className="size-4 shrink-0 text-muted-foreground" />}
+          label="Needs you"
+          detail=""
+          onSelect={() => openPage("needs-you")}
+        />
         <DraftProjectRow
           icon={<SettingsIcon className="size-4 shrink-0 text-muted-foreground" />}
           label="Settings"

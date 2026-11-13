@@ -20,9 +20,9 @@ export function layoutRoutePage(location: {
   pathname: string;
   href: string;
 }): LayoutPageContent | null {
-  return location.pathname === "/pull-requests"
-    ? { kind: "pull-requests", href: location.href }
-    : null;
+  if (location.pathname === "/pull-requests") return { kind: "pull-requests", href: location.href };
+  if (location.pathname === "/needs-you") return { kind: "needs-you", href: location.href };
+  return null;
 }
 
 export function layoutPageHref(content: LayoutPageContent): string {
