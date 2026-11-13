@@ -32,6 +32,7 @@ import {
   DEFAULT_TEXT_GENERATION_REASONING_EFFORT,
   DEFAULT_SPEECH_POST_PROCESSING_MODEL,
   DEFAULT_SPEECH_POST_PROCESSING_REASONING_EFFORT,
+  DEFAULT_YESMAN_MODEL,
   ProviderOptionSelections,
 } from "./model.ts";
 import { ModelSelection } from "./modelSelection.ts";
@@ -1330,6 +1331,20 @@ export const StorageCleanupSettings = Schema.Struct({
 });
 export type StorageCleanupSettings = typeof StorageCleanupSettings.Type;
 
+/** Plain-language reply summaries and rewritten short answers. */
+export const YesmanSettings = Schema.Struct({
+  enabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
+  modelSelection: ModelSelection.pipe(
+    Schema.withDecodingDefault(
+      Effect.succeed({
+        instanceId: ProviderInstanceId.make("claudeAgent"),
+        model: DEFAULT_YESMAN_MODEL,
+      }),
+    ),
+  ),
+});
+export type YesmanSettings = typeof YesmanSettings.Type;
+
 export const ServerSettings = Schema.Struct({
   // Null means unmigrated; empty is authoritative and must not resurrect cleared preferences.
   favorites: Schema.NullOr(ModelFavorites).pipe(Schema.withDecodingDefault(Effect.succeed(null))),
@@ -1532,6 +1547,9 @@ export const ServerSettings = Schema.Struct({
     Schema.withDecodingDefault(Effect.succeed(null)),
   ),
   reviewGuideInstructions: TrimmedString.pipe(Schema.withDecodingDefault(Effect.succeed(""))),
+  yesman: YesmanSettings.pipe(
+    Schema.withDecodingDefault(Effect.succeed(Schema.decodeSync(YesmanSettings)({}))),
+  ),
 
   pullRequestMergeMethod: Schema.NullOr(PullRequestMergeMethod).pipe(
     Schema.withDecodingDefault(Effect.succeed(null)),
@@ -1889,6 +1907,13 @@ export const ServerSettingsPatch = Schema.Struct({
   reviewGuidesEnabled: Schema.optionalKey(Schema.Boolean),
   reviewGuideModelSelection: Schema.optionalKey(Schema.NullOr(ModelSelection)),
   reviewGuideInstructions: Schema.optionalKey(TrimmedString),
+  /** A patched modelSelection replaces the stored one whole, options included. */
+  yesman: Schema.optionalKey(
+    Schema.Struct({
+      enabled: Schema.optionalKey(Schema.Boolean),
+      modelSelection: Schema.optionalKey(ModelSelection),
+    }),
+  ),
   pullRequestMergeMethod: Schema.optionalKey(Schema.NullOr(PullRequestMergeMethod)),
   observability: Schema.optionalKey(
     Schema.Struct({

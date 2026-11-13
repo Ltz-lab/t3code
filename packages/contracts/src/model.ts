@@ -139,6 +139,7 @@ export const ANTIGRAVITY_DEFAULT_MODEL = "antigravity-default";
 export const DEFAULT_TEXT_GENERATION_REASONING_EFFORT = "low";
 export const DEFAULT_SPEECH_POST_PROCESSING_MODEL = "gpt-6-luna";
 export const DEFAULT_SPEECH_POST_PROCESSING_REASONING_EFFORT = "low";
+export const DEFAULT_YESMAN_MODEL = "claude-haiku-5-5";
 
 /** Voice cleanup defaults, in provider fallback order. */
 export const DEFAULT_SPEECH_POST_PROCESSING_MODELS: Partial<

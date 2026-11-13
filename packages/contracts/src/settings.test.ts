@@ -432,6 +432,21 @@ describe("ServerSettings speech model", () => {
   });
 });
 
+describe("ServerSettings yesman", () => {
+  it("defaults to on with Claude Haiku, and fills fields an older file lacks", () => {
+    const defaults = {
+      enabled: true,
+      modelSelection: { instanceId: "claudeAgent", model: "claude-haiku-5-5" },
+    };
+    expect(DEFAULT_SERVER_SETTINGS.yesman).toEqual(defaults);
+    expect(decodeServerSettings({ yesman: {} }).yesman).toEqual(defaults);
+    expect(decodeServerSettings({ yesman: { enabled: false } }).yesman).toEqual({
+      ...defaults,
+      enabled: false,
+    });
+  });
+});
+
 describe("ClientSettings surface style", () => {
   it("keeps the gradient rim for existing settings without a saved style", () => {
     expect(decodeClientSettings({}).surfaceStyle).toBe("gradient-rim");

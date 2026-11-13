@@ -535,6 +535,30 @@ describe("serverSettings helpers", () => {
     },
   );
 
+  it("replaces the yesman model without leaking stale options or touching the switch", () => {
+    const current = {
+      ...DEFAULT_SERVER_SETTINGS,
+      yesman: {
+        enabled: false,
+        modelSelection: createModelSelection(ProviderInstanceId.make("codex"), "gpt-5.4-mini", [
+          { id: "reasoningEffort", value: "high" },
+        ]),
+      },
+    };
+
+    expect(
+      applyServerSettingsPatch(current, {
+        yesman: {
+          modelSelection: { instanceId: ProviderInstanceId.make("claudeAgent"), model: "haiku" },
+        },
+      }).yesman,
+    ).toEqual({ enabled: false, modelSelection: { instanceId: "claudeAgent", model: "haiku" } });
+    expect(applyServerSettingsPatch(current, { yesman: { enabled: true } }).yesman).toEqual({
+      ...current.yesman,
+      enabled: true,
+    });
+  });
+
   it("falls back from a disabled source control writer provider without clearing its selection", () => {
     const instanceId = ProviderInstanceId.make("codex_writer");
     const sourceControlWriterModelSelection = createModelSelection(instanceId, "gpt-5.4-mini");
