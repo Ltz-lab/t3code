@@ -10,6 +10,11 @@ import {
   parseLayoutPageLocation,
 } from "./pageNavigation";
 
+const NeedsYouPage = lazy(() =>
+  import("../components/needsYou/NeedsYouPage").then((module) => ({
+    default: module.NeedsYouPage,
+  })),
+);
 const PullRequestsPage = lazy(() =>
   import("../components/pullRequest/PullRequestsPage").then((module) => ({
     default: module.PullRequestsPage,
@@ -30,6 +35,8 @@ export function LayoutPageBody({ content }: { content: LayoutPageContent }) {
       >
         {content.kind === "pull-requests" ? (
           <PullRequestsPage />
+        ) : content.kind === "needs-you" ? (
+          <NeedsYouPage />
         ) : (
           <div className="flex min-h-0 flex-1 items-center justify-center">
             <Button

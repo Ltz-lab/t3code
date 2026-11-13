@@ -9,6 +9,7 @@ import { useAtomValue } from "@effect/atom-react";
 import { resolvePathLinkTarget } from "@t3tools/shared/fileLinks";
 import {
   ChartNoAxesColumnIcon,
+  InboxIcon,
   PanelRightIcon,
   SettingsIcon,
   SquareDashedIcon,
@@ -493,13 +494,17 @@ export function useLayoutTabLabel(tab: LayoutTab): {
         ? "Settings"
         : tab.content.kind === "usage"
           ? "Usage"
-          : "Pull requests";
+          : tab.content.kind === "needs-you"
+            ? "Needs you"
+            : "Pull requests";
     const Icon =
       tab.content.kind === "settings"
         ? SettingsIcon
         : tab.content.kind === "usage"
           ? ChartNoAxesColumnIcon
-          : PullRequestGlyph.pullRequest;
+          : tab.content.kind === "needs-you"
+            ? InboxIcon
+            : PullRequestGlyph.pullRequest;
     return {
       icon: <Icon aria-hidden className="size-3.5 shrink-0" />,
       title,
