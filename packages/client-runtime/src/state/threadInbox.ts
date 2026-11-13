@@ -1,5 +1,7 @@
 // @effect-diagnostics globalTimers:off - Shelf placement timers run in web and native clients, outside an Effect runtime.
-import { threadRuntimeIsActive, type EnvironmentThreadShell } from "./models.ts";
+import { isThreadWorking } from "@t3tools/shared/needsYou";
+
+import type { EnvironmentThreadShell } from "./models.ts";
 import { toSortableTimestamp } from "./threadSort.ts";
 import { effectiveSnoozed } from "./threadSettled.ts";
 
@@ -14,21 +16,7 @@ type WorkingThreadInput = Pick<
   | "runtime"
 >;
 
-export function isThreadWorking(thread: WorkingThreadInput): boolean {
-  if (thread.hasPendingApprovals || thread.hasPendingUserInput) return false;
-  if (thread.pendingSubagentRequest != null) return false;
-  if (!threadRuntimeIsActive(thread.runtime) && thread.runtime?.status !== "idle") return false;
-  const run = thread.latestRun;
-  const runSettled =
-    run !== null &&
-    run.status !== "preparing" &&
-    run.status !== "queued" &&
-    run.status !== "starting" &&
-    run.status !== "running" &&
-    run.status !== "waiting" &&
-    thread.runtime?.activeRunId !== run.runId;
-  return !(thread.interactionMode === "plan" && thread.hasActionableProposedPlan && runSettled);
-}
+export { isThreadWorking };
 
 type InboxThreadInput = Pick<
   EnvironmentThreadShell,

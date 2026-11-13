@@ -11,6 +11,14 @@
       "types": "./src/authScopeOptions.ts",
       "import": "./src/authScopeOptions.ts"
     },
+    "./pendingSubagentRequests": {
+      "types": "./src/pendingSubagentRequests.ts",
+      "import": "./src/pendingSubagentRequests.ts"
+    },
+    "./needsYou": {
+      "types": "./src/needsYou.ts",
+      "import": "./src/needsYou.ts"
+    },
     "./orchestrationV2ThreadError": {
       "types": "./src/orchestrationV2ThreadError.ts",
       "import": "./src/orchestrationV2ThreadError.ts"

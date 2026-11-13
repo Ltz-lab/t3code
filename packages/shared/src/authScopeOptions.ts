@@ -12,6 +12,7 @@ import {
   AuthProvidersManageScope,
   AuthRelayReadScope,
   AuthRelayWriteScope,
+  AuthRequestsApproveScope,
   AuthSettingsWriteScope,
   AuthSourceControlWriteScope,
   AuthTerminalOperateScope,
@@ -102,6 +103,11 @@ export const AUTH_SCOPE_OPTIONS: ReadonlyArray<{
     scope: AuthRelayWriteScope,
     title: "Manage relay",
     description: "Change managed tunnel connectivity.",
+  },
+  {
+    scope: AuthRequestsApproveScope,
+    title: "Approve agent requests",
+    description: "Approve or deny permission requests in threads.",
   },
 ];
 

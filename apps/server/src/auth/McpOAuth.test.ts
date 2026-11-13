@@ -123,7 +123,7 @@ const postJson = (path: string, body: unknown, cookie?: string) =>
 const decide = (
   handler: Handler,
   authorization: Record<string, string>,
-  decision: Record<string, string>,
+  decision: Record<string, string | boolean>,
   cookie?: string,
 ) =>
   handler(postJson("/oauth/mcp/decision", { authorization, decision }, cookie)).pipe(
@@ -302,7 +302,7 @@ it.live("signs in with a pairing code and issues a token only /mcp accepts", () 
             at("/mcp", { headers: { authorization: `${scheme} ${token.access_token}` } }),
           ),
         );
-        expect(client).toMatchObject({ label: "Claude Code", access: "auto" });
+        expect(client).toMatchObject({ label: "Claude Code", access: "auto", canApprove: false });
       }
 
       const session = yield* handler(
@@ -353,6 +353,7 @@ it.live("signs in a hosted agent with an https callback that asked for a client 
         _tag: "pairing-code",
         access: "approval-required",
         code: pairing.credential,
+        canApprove: true,
       });
       const callback = new URL(approved.redirectTo!);
       expect(`${callback.origin}${callback.pathname}`).toBe(callbackUrl);
@@ -371,13 +372,21 @@ it.live("signs in a hosted agent with an https callback that asked for a client 
         ),
       );
       expect(tokenResponse.status).toBe(200);
-      const token = (yield* json<unknown>(tokenResponse)) as { access_token: string };
+      const token = (yield* json<unknown>(tokenResponse)) as {
+        access_token: string;
+        scope: string;
+      };
+      expect(token.scope).toBe("orchestration:read orchestration:operate requests:approve");
       const signedIn = yield* auth.authenticateMcpClient(
         HttpServerRequest.fromWeb(
           at("/mcp", { headers: { authorization: `Bearer ${token.access_token}` } }),
         ),
       );
-      expect(signedIn).toMatchObject({ label: "Hosted bot", access: "approval-required" });
+      expect(signedIn).toMatchObject({
+        label: "Hosted bot",
+        access: "approval-required",
+        canApprove: true,
+      });
     }),
   ),
 );
@@ -461,11 +470,20 @@ it.live(
           code: operator.credential,
         });
         expect(operatorFull.status).toBe(400);
+        const operatorApproves = yield* decide(handler, params, {
+          _tag: "pairing-code",
+          access: "auto",
+          code: operator.credential,
+          canApprove: true,
+        });
+        expect(operatorApproves.status).toBe(400);
+        expect(operatorApproves.message).toContain("cannot grant this access");
 
         const readOnlyApproval = yield* decide(handler, params, {
           _tag: "pairing-code",
           access: "read-only",
           code: readOnly.credential,
+          canApprove: true,
         });
         expect(readOnlyApproval.status).toBe(200);
         const readOnlyToken = yield* handler(
@@ -487,7 +505,7 @@ it.live(
             at("/mcp", { headers: { authorization: `Bearer ${readOnlyToken.access_token}` } }),
           ),
         );
-        expect(readOnlyClient.access).toBe("read-only");
+        expect(readOnlyClient).toMatchObject({ access: "read-only", canApprove: false });
       }),
     ),
 );
@@ -544,7 +562,12 @@ it.live("one-click approves only access the browser session holds the scopes for
       const oneClick = yield* decide(
         handler,
         params,
-        { _tag: "browser-session", access: "auto", csrfToken: adminDetails.csrfToken! },
+        {
+          _tag: "browser-session",
+          access: "auto",
+          csrfToken: adminDetails.csrfToken!,
+          canApprove: true,
+        },
         admin,
       );
       expect(new URL(oneClick.redirectTo!).searchParams.get("code")).toEqual(expect.any(String));

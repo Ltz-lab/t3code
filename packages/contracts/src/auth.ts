@@ -46,6 +46,7 @@ export const AuthAccessReadScope = "access:read" as const;
 export const AuthAccessWriteScope = "access:write" as const;
 export const AuthRelayReadScope = "relay:read" as const;
 export const AuthRelayWriteScope = "relay:write" as const;
+export const AuthRequestsApproveScope = "requests:approve" as const;
 export const AuthEnvironmentScope = Schema.Literals([
   AuthOrchestrationReadScope,
   AuthOrchestrationOperateScope,
@@ -64,6 +65,7 @@ export const AuthEnvironmentScope = Schema.Literals([
   AuthAccessWriteScope,
   AuthRelayReadScope,
   AuthRelayWriteScope,
+  AuthRequestsApproveScope,
 ]);
 export type AuthEnvironmentScope = typeof AuthEnvironmentScope.Type;
 export const AuthEnvironmentScopes = Schema.Array(AuthEnvironmentScope);
@@ -107,6 +109,7 @@ const legacyParents: Partial<Record<AuthEnvironmentScope, AuthEnvironmentScope>>
   [AuthSourceControlWriteScope]: AuthOrchestrationOperateScope,
   [AuthFilesystemWriteScope]: AuthOrchestrationOperateScope,
   [AuthTerminalReadScope]: AuthTerminalOperateScope,
+  [AuthRequestsApproveScope]: AuthOrchestrationOperateScope,
 };
 
 /** Keep permission denials decodable by clients with the original scope enum. */
@@ -164,6 +167,7 @@ export const AuthStandardClientScopes = [
   AuthAccessReadScope,
   AuthAccessWriteScope,
   AuthRelayWriteScope,
+  AuthRequestsApproveScope,
 ] as const;
 
 export const AuthTokenExchangeGrantType =
@@ -409,11 +413,14 @@ export const AuthMcpClientAccess = Schema.Literals([
 ]);
 export type AuthMcpClientAccess = typeof AuthMcpClientAccess.Type;
 
-/** The scopes an agent session gets for an access level, and a pairing code must carry. */
-export const mcpClientScopes = (access: AuthMcpClientAccess): ReadonlyArray<AuthGrantScope> =>
-  access === "read-only"
-    ? [AuthOrchestrationReadScope]
-    : access === "full-access"
+/** The scopes an agent session gets for an access level, and a pairing code must carry. Read-only never approves. */
+export const mcpClientScopes = (
+  access: AuthMcpClientAccess,
+  options?: { readonly canApprove?: boolean },
+): ReadonlyArray<AuthGrantScope> => {
+  if (access === "read-only") return [AuthOrchestrationReadScope];
+  const scopes: ReadonlyArray<AuthGrantScope> =
+    access === "full-access"
       ? [
           AuthOrchestrationReadScope,
           AuthOrchestrationOperateScope,
@@ -421,6 +428,8 @@ export const mcpClientScopes = (access: AuthMcpClientAccess): ReadonlyArray<Auth
           AuthSourceControlWriteScope,
         ]
       : [AuthOrchestrationReadScope, AuthOrchestrationOperateScope];
+  return options?.canApprove === true ? [...scopes, AuthRequestsApproveScope] : scopes;
+};
 
 export const AuthMcpProtectedResourceMetadata = Schema.Struct({
   resource: Schema.String,
@@ -522,10 +531,13 @@ export const AuthMcpApprovalDecision = Schema.Union([
   Schema.TaggedStruct("pairing-code", {
     access: AuthMcpClientAccess,
     code: TrimmedNonEmptyString,
+    /** Let the agent answer permission requests in threads. Ignored for read-only. */
+    canApprove: Schema.optional(Schema.Boolean),
   }),
   Schema.TaggedStruct("browser-session", {
     access: AuthMcpClientAccess,
     csrfToken: Schema.String,
+    canApprove: Schema.optional(Schema.Boolean),
   }),
 ]);
 export type AuthMcpApprovalDecision = typeof AuthMcpApprovalDecision.Type;

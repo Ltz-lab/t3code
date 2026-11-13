@@ -21,6 +21,7 @@ import { cn } from "~/lib/utils";
 import { runtimeModeConfig } from "../chat/runtimeModeConfig";
 import { Alert, AlertDescription } from "../ui/alert";
 import { Button } from "../ui/button";
+import { Checkbox } from "../ui/checkbox";
 import { Input } from "../ui/input";
 import { RadioGroup } from "../ui/radio-group";
 import { Spinner } from "../ui/spinner";
@@ -93,6 +94,7 @@ export function ConnectAgentSurface() {
   const [authorization] = useState(readAuthorizationRequest);
   const [loaded, setLoaded] = useState<Loaded>({ status: "loading" });
   const [access, setAccess] = useState<AuthMcpClientAccess>("read-only");
+  const [approvesRequests, setApprovesRequests] = useState(false);
   const [pairingCode, setPairingCode] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
   const [pending, setPending] = useState<"approve" | "deny" | null>(null);
@@ -124,12 +126,13 @@ export function ConnectAgentSurface() {
     setPending(choice);
     setErrorMessage("");
     const { csrfToken } = loaded.details;
+    const canApprove = access !== "read-only" && approvesRequests;
     const decision: AuthMcpApprovalDecision =
       choice === "deny"
         ? { _tag: "deny" }
         : csrfToken !== undefined && oneClickApproves(loaded.details, access)
-          ? { _tag: "browser-session", access, csrfToken }
-          : { _tag: "pairing-code", access, code: pairingCode.trim() };
+          ? { _tag: "browser-session", access, csrfToken, canApprove }
+          : { _tag: "pairing-code", access, code: pairingCode.trim(), canApprove };
     const answer = await runApproval((client) =>
       client.mcpOAuth.decision({ payload: { authorization, decision } }),
     );
@@ -166,7 +169,7 @@ export function ConnectAgentSurface() {
 
   const { details } = loaded;
   const oneClick = oneClickApproves(details, access);
-  const canApprove = pending === null && (oneClick || pairingCode.trim().length > 0);
+  const canSubmit = pending === null && (oneClick || pairingCode.trim().length > 0);
 
   return (
     <StandalonePage tone="plain">
@@ -198,7 +201,7 @@ export function ConnectAgentSurface() {
         className="mt-6 space-y-5"
         onSubmit={(event) => {
           event.preventDefault();
-          if (canApprove) void decide("approve");
+          if (canSubmit) void decide("approve");
         }}
       >
         <div className="space-y-2">
@@ -224,6 +227,24 @@ export function ConnectAgentSurface() {
             more than the mode you pick.
           </p>
         </div>
+
+        {access === "read-only" ? null : (
+          <label className="flex cursor-pointer items-start gap-3 has-disabled:cursor-not-allowed">
+            <Checkbox
+              checked={approvesRequests}
+              className="mt-0.5"
+              disabled={pending !== null}
+              onCheckedChange={(checked) => setApprovesRequests(checked === true)}
+            />
+            <span className="min-w-0">
+              <span className="block text-label text-foreground">Let it approve requests</span>
+              <span className="block text-meta text-muted-foreground">
+                It can say yes or no to permission prompts in your threads, never above the access
+                you chose.
+              </span>
+            </span>
+          </label>
+        )}
 
         {oneClick ? null : (
           <div className="space-y-2">
@@ -256,7 +277,7 @@ export function ConnectAgentSurface() {
         ) : null}
 
         <div className="flex flex-wrap gap-2">
-          <Button disabled={!canApprove} type="submit">
+          <Button disabled={!canSubmit} type="submit">
             {pending === "approve" ? "Approving…" : "Approve"}
           </Button>
           <Button

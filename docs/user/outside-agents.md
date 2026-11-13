@@ -53,6 +53,11 @@ Then choose what the agent may do:
   threads in every project. A thread it starts or steers cannot run with more
   permissions than the mode you chose.
 
+**Let it approve requests** is off by default. Tick it to let the agent say yes
+to permission prompts in your threads. Without it, the agent can still answer
+questions and decline prompts, but a yes needs you. To change it later, revoke
+the agent and approve its sign-in again.
+
 ## Claude Code
 
 ```sh
@@ -85,6 +90,20 @@ Add the environment as a custom MCP app in ChatGPT's apps settings:
 3. Choose **OAuth** for authentication. ChatGPT discovers the rest; you do not
    need a client ID or secret.
 4. Create the app, then approve the sign-in page that opens.
+
+## Run your threads from an agent
+
+An approved agent can work through the same list as the **Needs you** page:
+
+- `t3_inbox` lists threads waiting on you, oldest first, with a short summary,
+  suggested replies and any open question or permission prompt. Pass
+  `waitSeconds` and the item keys it already knows to wait for the next one
+  instead of checking over and over.
+- `t3_inbox_reply` answers one item: pick a suggested reply, send its own text,
+  answer a question, or approve or decline a prompt. If the thread moved on
+  since the agent looked, the reply is refused and the agent lists again.
+
+Answering marks the thread as seen, so it leaves **Needs you**.
 
 ## Other agents and bots
 

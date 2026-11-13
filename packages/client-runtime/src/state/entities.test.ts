@@ -9,6 +9,7 @@ import {
   RuntimeRequestId,
   TurnItemId,
 } from "@t3tools/contracts";
+import { presentNeedsYouThread } from "@t3tools/shared/needsYou";
 import * as DateTime from "effect/DateTime";
 import { describe, expect, it } from "vite-plus/test";
 
@@ -22,6 +23,82 @@ import { canSnooze, effectiveSnoozed } from "./threadSettled.ts";
 const environmentId = EnvironmentId.make("environment-v2");
 
 describe("V2 client presentation", () => {
+  it("presents the Needs you fields the server reads exactly as clients do", () => {
+    const runId = RunId.make("run-parity");
+    const raws = [
+      v2ThreadShell,
+      { ...v2ThreadShell, latestRunId: runId, activeRunId: runId, status: "running" as const },
+      {
+        ...v2ThreadShell,
+        latestRunId: runId,
+        status: "failed" as const,
+        lastErrorClass: "usage_limit" as const,
+      },
+      {
+        ...v2ThreadShell,
+        latestRunId: runId,
+        status: "idle" as const,
+        latestRunCompletedAt: undefined,
+      },
+      {
+        ...v2ThreadShell,
+        latestRunId: runId,
+        status: "completed" as const,
+        interactionMode: "plan" as const,
+        hasActionableProposedPlan: true,
+        pendingRuntimeRequest: {
+          id: RuntimeRequestId.make("request-parity"),
+          kind: "permission" as const,
+          createdAt: v2ThreadShell.updatedAt,
+        },
+      },
+    ];
+    for (const raw of raws) {
+      const client = presentThreadShell(environmentId, raw, "approval");
+      const server = presentNeedsYouThread(raw, "approval");
+      expect({
+        hasPendingApprovals: server.hasPendingApprovals,
+        hasPendingUserInput: server.hasPendingUserInput,
+        pendingSubagentRequest: server.pendingSubagentRequest,
+        pendingGuestMessageCount: server.pendingGuestMessageCount,
+        blockedOnThreadWait: server.blockedOnThreadWait,
+        interactionMode: server.interactionMode,
+        hasActionableProposedPlan: server.hasActionableProposedPlan,
+        updatedAt: server.updatedAt,
+        lastVisitedAt: server.lastVisitedAt,
+      }).toEqual({
+        hasPendingApprovals: client.hasPendingApprovals,
+        hasPendingUserInput: client.hasPendingUserInput,
+        pendingSubagentRequest: client.pendingSubagentRequest,
+        pendingGuestMessageCount: client.pendingGuestMessageCount,
+        blockedOnThreadWait: client.blockedOnThreadWait,
+        interactionMode: client.interactionMode,
+        hasActionableProposedPlan: client.hasActionableProposedPlan,
+        updatedAt: client.updatedAt,
+        lastVisitedAt: client.lastVisitedAt,
+      });
+      expect(server.runtime).toEqual(
+        client.runtime === null
+          ? null
+          : {
+              status: client.runtime.status,
+              activeRunId: client.runtime.activeRunId,
+              lastErrorClass: client.runtime.lastErrorClass ?? null,
+            },
+      );
+      expect(server.latestRun).toEqual(
+        client.latestRun === null
+          ? null
+          : {
+              runId: client.latestRun.runId,
+              status: client.latestRun.status,
+              requestedAt: client.latestRun.requestedAt,
+              completedAt: client.latestRun.completedAt,
+            },
+      );
+    }
+  });
+
   it("an async question blocks snooze and wakes a snoozed thread", () => {
     const runId = RunId.make("run-async-question");
     const running = {
