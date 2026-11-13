@@ -1,5 +1,3 @@
-import { useAtomValue } from "@effect/atom-react";
-import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { buildPendingUserInputAnswers } from "@t3tools/client-runtime/state/pending-user-input";
 import {
@@ -8,16 +6,18 @@ import {
   type AtomCommandResult,
 } from "@t3tools/client-runtime/state/runtime";
 import type {
+  PendingThreadRequests,
   ThreadPendingApproval,
   ThreadPendingUserInput,
 } from "@t3tools/client-runtime/state/thread-requests";
 import type { ProviderApprovalDecision } from "@t3tools/contracts";
 import { useState } from "react";
 
-import { environmentThreadDetails, threadEnvironment } from "../../state/threads";
+import { threadEnvironment } from "../../state/threads";
 import { useOrchestrationCommand } from "../../state/use-orchestration-command";
 import { Button } from "../ui/button";
 import { Text } from "../ui/text";
+import { canTapQuestionChoice, canTypeAnswer } from "./needsYou.logic";
 
 type Answered = () => void;
 
@@ -45,11 +45,15 @@ function ApprovalButtons({
   approval,
   canOperate,
   onAnswered,
+  declining,
+  onDeclineWithReason,
 }: {
   shell: EnvironmentThreadShell;
   approval: ThreadPendingApproval;
   canOperate: boolean;
   onAnswered: Answered;
+  declining: boolean;
+  onDeclineWithReason: () => void;
 }) {
   const respond = useOrchestrationCommand(threadEnvironment.respondToApproval, {
     reportFailure: false,
@@ -84,6 +88,16 @@ function ApprovalButtons({
       >
         Decline
       </Button>
+      {live && approval.supportsFeedback ? (
+        <Button
+          size="standard"
+          variant="secondary"
+          disabled={!canOperate || busy || declining}
+          onClick={onDeclineWithReason}
+        >
+          Decline and say why
+        </Button>
+      ) : null}
     </RequestBlock>
   );
 }
@@ -104,14 +118,7 @@ function QuestionButtons({
   });
   const { busy, error, run } = useRequestResponse(onAnswered);
   const [question] = request.questions;
-  // One tap can only answer a single question with a single choice.
-  const oneTap =
-    question !== undefined &&
-    request.questions.length === 1 &&
-    !question.multiSelect &&
-    question.options.length > 0 &&
-    request.responseCapability === "live" &&
-    request.responseMode !== "message";
+  const oneTap = canTapQuestionChoice(request);
   if (question === undefined) return null;
   const choose = (value: string) => {
     const answers = buildPendingUserInputAnswers(request.questions, {
@@ -128,7 +135,7 @@ function QuestionButtons({
   return (
     <RequestBlock
       prompt={question.question}
-      note={oneTap ? null : "Answer this one in the thread, or type your answer below."}
+      note={!oneTap && canTypeAnswer(request) ? "Type your answer below." : null}
       error={error}
     >
       {oneTap
@@ -182,16 +189,20 @@ function RequestBlock({
 /** Approve or decline a waiting approval, or pick an answer to a waiting question, in one tap. */
 export function NeedsYouRequestActions({
   shell,
+  requests,
   canOperate,
   onAnswered,
+  declining,
+  onDeclineWithReason,
 }: {
   shell: EnvironmentThreadShell;
+  requests: PendingThreadRequests | null;
   canOperate: boolean;
   onAnswered: Answered;
+  /** The user chose to decline with a reason and is typing it in the composer. */
+  declining: boolean;
+  onDeclineWithReason: () => void;
 }) {
-  const requests = useAtomValue(
-    environmentThreadDetails.pendingRequestsAtom(scopeThreadRef(shell.environmentId, shell.id)),
-  );
   const approval = requests?.approvals[0];
   const userInput = requests?.userInputs[0];
   if (approval !== undefined) {
@@ -202,6 +213,8 @@ export function NeedsYouRequestActions({
         approval={approval}
         canOperate={canOperate}
         onAnswered={onAnswered}
+        declining={declining}
+        onDeclineWithReason={onDeclineWithReason}
       />
     );
   }

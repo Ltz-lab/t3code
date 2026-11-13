@@ -1,5 +1,10 @@
 import { threadKey } from "@t3tools/client-runtime/state/entities";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
+import type {
+  ThreadPendingApproval,
+  ThreadPendingUserInput,
+  ThreadUserInputQuestion,
+} from "@t3tools/client-runtime/state/thread-requests";
 import {
   EnvironmentId,
   ProviderInstanceId,
@@ -12,7 +17,12 @@ import * as DateTime from "effect/DateTime";
 import { describe, expect, it } from "vite-plus/test";
 
 import { makeThreadFixture, type ThreadFixtureOverrides } from "../../test-fixtures";
-import { currentReplySummary, groupNeedsYouThreads } from "./needsYou.logic";
+import {
+  currentReplySummary,
+  groupNeedsYouThreads,
+  needsYouAnswerMode,
+  typedQuestionAnswers,
+} from "./needsYou.logic";
 
 const environmentId = EnvironmentId.make("environment-test");
 
@@ -182,5 +192,82 @@ describe("currentReplySummary", () => {
     ["a request already answered", thread("a"), summary("run-a", "req-1"), false],
   ])("a summary of %s is current: %s", (_label, shell, candidate, current) => {
     expect(currentReplySummary(shell, candidate)).toBe(current ? candidate : null);
+  });
+});
+
+describe("needsYouAnswerMode", () => {
+  const question = (overrides: Partial<ThreadUserInputQuestion> = {}): ThreadUserInputQuestion => ({
+    id: "q1",
+    header: "Pick",
+    question: "Which one?",
+    options: [{ label: "Blue", description: "The blue one" }],
+    multiSelect: false,
+    ...overrides,
+  });
+  const userInput = (
+    questions: ReadonlyArray<ThreadUserInputQuestion>,
+    responseCapability: ThreadPendingUserInput["responseCapability"] = "live",
+  ): ThreadPendingUserInput => ({
+    requestId: RuntimeRequestId.make("req-q"),
+    createdAt: "2026-01-01T00:02:00.000Z",
+    questions,
+    responseCapability,
+    dismissible: false,
+  });
+  const approval: ThreadPendingApproval = {
+    requestId: RuntimeRequestId.make("req-a"),
+    requestKind: "command",
+    createdAt: "2026-01-01T00:02:00.000Z",
+    responseCapability: "live",
+  };
+  const modeOf = (...args: Parameters<typeof needsYouAnswerMode>) => {
+    const mode = needsYouAnswerMode(...args);
+    return mode.kind === "untypeable" ? `untypeable, tap ${mode.tapChoice}` : mode.kind;
+  };
+
+  it.each([
+    ["nothing pending", false, null, "reply"],
+    ["details still loading", true, null, "loading"],
+    [
+      "an approval, even beside a question",
+      true,
+      { approvals: [approval], userInputs: [userInput([question()])] },
+      "approval",
+    ],
+    [
+      "a question that takes typed text",
+      true,
+      { approvals: [], userInputs: [userInput([question()])] },
+      "question",
+    ],
+    [
+      "fixed choices only",
+      true,
+      { approvals: [], userInputs: [userInput([question({ allowCustomAnswer: false })])] },
+      "untypeable, tap true",
+    ],
+    [
+      "several questions",
+      true,
+      { approvals: [], userInputs: [userInput([question(), question({ id: "q2" })])] },
+      "untypeable, tap false",
+    ],
+    [
+      "a request that can no longer be answered",
+      true,
+      { approvals: [], userInputs: [userInput([question()], "not_resumable")] },
+      "untypeable, tap false",
+    ],
+  ] as const)("%s", (_label, hasRequest, requests, expected) => {
+    expect(modeOf(hasRequest, requests)).toBe(expected);
+  });
+
+  it("answers a typed reply with the question's free-text answer, as typed", () => {
+    expect(typedQuestionAnswers(userInput([question()]), "  the green one ")).toEqual({
+      q1: "the green one",
+    });
+    expect(
+      typedQuestionAnswers(userInput([question({ multiSelect: true })]), "both of them"),
+    ).toEqual({ q1: "both of them" });
   });
 });

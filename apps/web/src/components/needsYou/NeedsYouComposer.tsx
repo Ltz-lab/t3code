@@ -1,18 +1,17 @@
 import type { EnvironmentId } from "@t3tools/contracts";
-import { ArrowUpIcon, ChevronDownIcon, ChevronUpIcon } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { ArrowUpIcon } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { TextFieldSpeechControls, useTextFieldSpeech } from "~/speech/useTextFieldSpeech";
 import { Button } from "../ui/button";
-import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../ui/collapsible";
 import { Spinner } from "../ui/spinner";
 import { Switch } from "../ui/switch";
 import { Text } from "../ui/text";
 import { Textarea } from "../ui/textarea";
 
 /**
- * The single path a typed reply takes to the thread. Returns the message that
- * was sent. A failed rewrite sends the user's own text, so it never blocks an answer.
+ * The single path a typed reply takes to the thread. `send` gets the final
+ * message. A failed rewrite sends the user's own text, so it never blocks an answer.
  */
 async function sendComposerReply(
   text: string,
@@ -30,7 +29,6 @@ async function sendComposerReply(
     if (rewritten.trim().length > 0) message = rewritten;
   }
   await options.send(message);
-  return message;
 }
 
 /** Type or say a reply to the selected thread. */
@@ -39,6 +37,11 @@ export function NeedsYouComposer({
   ownerKey,
   active,
   disabled,
+  notice = null,
+  noticeAction = null,
+  footer = null,
+  placeholder = "Tell it what to do next",
+  sendLabel = "Send reply",
   onSend,
   rewrite,
 }: {
@@ -48,6 +51,14 @@ export function NeedsYouComposer({
   /** The page's pane is on screen. */
   active: boolean;
   disabled: boolean;
+  /** One short line above the field: where the text goes, or why it is off. */
+  notice?: string | null;
+  /** A control beside the notice, such as a way back out of the current mode. */
+  noticeAction?: ReactNode;
+  /** Shown under the controls, such as what the last answer sent. */
+  footer?: ReactNode;
+  placeholder?: string;
+  sendLabel?: string;
   onSend: (text: string) => Promise<void>;
   /** Turns a short answer into the full message; null when the server does not allow it. */
   rewrite: ((text: string) => Promise<string>) | null;
@@ -56,8 +67,6 @@ export function NeedsYouComposer({
   const [sending, setSending] = useState(false);
   const [rewriting, setRewriting] = useState(false);
   const [asTyped, setAsTyped] = useState(false);
-  const [sent, setSent] = useState<{ ownerKey: string; message: string } | null>(null);
-  const [sentOpen, setSentOpen] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const speech = useTextFieldSpeech({
     environmentId,
@@ -82,25 +91,33 @@ export function NeedsYouComposer({
   const submit = async () => {
     if (blocked) return;
     setSending(true);
-    const message = await sendComposerReply(trimmed, {
+    const sent = await sendComposerReply(trimmed, {
       rewrite,
       asTyped,
       send: onSend,
       onRewriting: () => setRewriting(true),
-    }).catch(() => null);
-    if (message !== null) {
+    }).then(
+      () => true,
+      () => false,
+    );
+    if (sent) {
       setText("");
       setAsTyped(false);
-      setSent({ ownerKey, message });
-      setSentOpen(false);
     }
     setRewriting(false);
     setSending(false);
   };
-  const sentMessage = sent?.ownerKey === ownerKey ? sent.message : null;
 
   return (
     <div className="flex flex-col gap-1 rounded-card surface-card p-2 text-prompt text-foreground">
+      {notice === null ? null : (
+        <div className="flex flex-wrap items-center gap-2 px-1">
+          <Text variant="meta" tone="muted" render={<p />}>
+            {notice}
+          </Text>
+          {noticeAction}
+        </div>
+      )}
       <Textarea
         ref={textareaRef}
         unstyled
@@ -108,7 +125,7 @@ export function NeedsYouComposer({
         readOnly={speech.freezesEditor || rewriting}
         value={text}
         rows={2}
-        placeholder="Tell it what to do next"
+        placeholder={placeholder}
         aria-label="Your reply"
         onChange={(event) => setText(event.target.value)}
         onKeyDown={(event) => {
@@ -139,7 +156,7 @@ export function NeedsYouComposer({
         )}
         <Button
           size="icon-sm-pill"
-          aria-label="Send reply"
+          aria-label={sendLabel}
           aria-busy={sending}
           disabled={blocked}
           onClick={() => void submit()}
@@ -147,31 +164,7 @@ export function NeedsYouComposer({
           {rewriting ? <Spinner /> : <ArrowUpIcon />}
         </Button>
       </div>
-      {sentMessage === null ? null : (
-        <Collapsible open={sentOpen} onOpenChange={setSentOpen}>
-          <div className="flex items-center gap-1">
-            <Text variant="meta" tone="muted">
-              Sent
-            </Text>
-            <CollapsibleTrigger variant="muted">
-              {sentOpen ? (
-                <ChevronUpIcon aria-hidden className="size-3.5" />
-              ) : (
-                <ChevronDownIcon aria-hidden className="size-3.5" />
-              )}
-              Show what was sent
-            </CollapsibleTrigger>
-          </div>
-          <CollapsiblePanel>
-            <Text
-              variant="body"
-              render={<p className="px-2 pt-1 whitespace-pre-wrap wrap-break-word" />}
-            >
-              {sentMessage}
-            </Text>
-          </CollapsiblePanel>
-        </Collapsible>
-      )}
+      {footer}
     </div>
   );
 }

@@ -1,6 +1,6 @@
 import type { ReplySummary } from "@t3tools/contracts";
 import { HandIcon, SparklesIcon, TriangleAlertIcon, type LucideIcon } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 
 import { cn } from "~/lib/utils";
 import { Button } from "../ui/button";
@@ -63,8 +63,9 @@ export function NeedsYouSummaryCard({ summary }: { summary: ReplySummary }) {
 }
 
 /**
- * One-tap answers. A tap sends that answer as the user's next message and
- * locks every button, so a second tap cannot send twice; a failed send unlocks them.
+ * One-tap answers. Each button shows its short label, with the full message it
+ * sends written under it. A tap locks every button, so a second tap cannot send
+ * twice; a failed send unlocks them.
  */
 export function NeedsYouReplyButtons({
   replies,
@@ -75,26 +76,38 @@ export function NeedsYouReplyButtons({
   disabled: boolean;
   onSend: (message: string) => Promise<void>;
 }) {
-  const [sent, setSent] = useState<string | null>(null);
+  const idPrefix = useId();
+  const [tapped, setTapped] = useState(false);
   if (replies.length === 0) return null;
   const send = (message: string) => {
-    if (disabled || sent !== null) return;
-    setSent(message);
-    onSend(message).catch(() => setSent(null));
+    if (disabled || tapped) return;
+    setTapped(true);
+    onSend(message).catch(() => setTapped(false));
   };
   return (
-    <div className="flex flex-wrap gap-2">
+    <ul className="flex flex-col gap-3">
       {replies.map((reply, index) => (
-        <Button
-          key={reply.label}
-          size="standard"
-          variant={index === 0 ? "default" : "secondary"}
-          disabled={disabled || sent !== null}
-          onClick={() => send(reply.message)}
-        >
-          {reply.label}
-        </Button>
+        <li key={reply.label} className="flex flex-col items-start gap-1">
+          <Button
+            size="standard"
+            variant={index === 0 ? "default" : "secondary"}
+            disabled={disabled || tapped}
+            aria-describedby={`${idPrefix}-${index}`}
+            onClick={() => send(reply.message)}
+          >
+            {reply.label}
+          </Button>
+          <Text
+            variant="body"
+            tone="muted"
+            render={
+              <p id={`${idPrefix}-${index}`} className="whitespace-pre-wrap wrap-break-word" />
+            }
+          >
+            {reply.message}
+          </Text>
+        </li>
       ))}
-    </div>
+    </ul>
   );
 }

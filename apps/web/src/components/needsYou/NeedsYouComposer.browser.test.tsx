@@ -7,7 +7,7 @@ import { NeedsYouComposer } from "./NeedsYouComposer";
 
 const environmentId = EnvironmentId.make("env-1");
 
-it("sends the user's own text when the rewrite fails, then shows what was sent", async () => {
+it("sends the user's own text when the rewrite fails", async () => {
   const onSend = vi.fn(async (_text: string) => {});
   const rewrite = vi.fn(async (_text: string): Promise<string> => {
     throw new Error("offline");
@@ -26,11 +26,7 @@ it("sends the user's own text when the rewrite fails, then shows what was sent",
   await box.fill("ship it");
   await screen.getByRole("button", { name: "Send reply" }).click();
 
-  await expect.element(screen.getByText("Sent", { exact: true })).toBeVisible();
+  await expect.element(box).toHaveValue("");
   expect(rewrite).toHaveBeenCalledExactlyOnceWith("ship it");
   expect(onSend).toHaveBeenCalledExactlyOnceWith("ship it");
-  await expect.element(box).toHaveValue("");
-
-  await screen.getByRole("button", { name: "Show what was sent" }).click();
-  await expect.element(screen.getByText("ship it")).toBeVisible();
 });

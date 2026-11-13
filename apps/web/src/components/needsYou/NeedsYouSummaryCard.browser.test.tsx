@@ -9,7 +9,7 @@ const REPLIES = [
   { label: "Not yet", message: "Not yet, wait for my go." },
 ];
 
-it("locks every reply after one tap and unlocks them when the send fails", async () => {
+it("shows what each reply sends, locks them all after one tap, and unlocks them when the send fails", async () => {
   const sends = Promise.withResolvers<void>();
   const onSend = vi.fn(() => sends.promise);
   await using screen = await render(
@@ -17,6 +17,8 @@ it("locks every reply after one tap and unlocks them when the send fails", async
   );
   const yes = screen.getByRole("button", { name: "Yes, send it live" });
   const notYet = screen.getByRole("button", { name: "Not yet" });
+  await expect.element(yes).toHaveAccessibleDescription("Yes, put the new prices live.");
+  await expect.element(screen.getByText("Not yet, wait for my go.")).toBeVisible();
 
   await yes.click();
   await expect.element(yes).toBeDisabled();

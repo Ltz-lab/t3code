@@ -1,10 +1,13 @@
+import { useAtomValue } from "@effect/atom-react";
 import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
+import type { RuntimeRequestId } from "@t3tools/contracts";
 import { useNavigate } from "@tanstack/react-router";
 import { ChevronDownIcon, ChevronUpIcon, ExternalLinkIcon } from "lucide-react";
 import { useState } from "react";
 
 import { useDeadlinePassed } from "../../hooks/useDeadline";
 import { useProject } from "../../state/entities";
+import { environmentThreadDetails } from "../../state/threads";
 import { buildThreadRouteParams } from "../../threadRoutes";
 import { useProviderEntryByEnvironmentAndInstanceId } from "../CommandPaletteThreadItems";
 import { RelativeTime } from "../RelativeTime";
@@ -12,9 +15,15 @@ import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../ui/collapsible";
 import { Text } from "../ui/text";
-import { currentReplySummary, type NeedsYouEntry } from "./needsYou.logic";
+import {
+  currentReplySummary,
+  needsYouAnswerMode,
+  type NeedsYouAnswerMode,
+  type NeedsYouEntry,
+} from "./needsYou.logic";
 import { NeedsYouComposer } from "./NeedsYouComposer";
 import { NeedsYouRequestActions } from "./NeedsYouRequestActions";
+import { NeedsYouSentNote } from "./NeedsYouSentNote";
 import { NeedsYouReplyButtons, NeedsYouSummaryCard } from "./NeedsYouSummaryCard";
 import { NeedsYouFullReply, NeedsYouLastAsked } from "./NeedsYouThreadText";
 import { readThreadReplySummary } from "./replySummarySource";
@@ -58,6 +67,24 @@ function DetailMeta({ entry }: { entry: NeedsYouEntry }) {
   );
 }
 
+/** The composer's notice when typed text cannot go anywhere yet. */
+function blockedNotice(mode: NeedsYouAnswerMode): string | null {
+  switch (mode.kind) {
+    case "approval":
+      return mode.approval.responseCapability === "live"
+        ? "Approve or decline above first."
+        : "Open the thread to go on.";
+    case "untypeable":
+      return mode.tapChoice
+        ? "Pick an answer above. This one takes no typed answer."
+        : "Open the thread to answer this one.";
+    case "loading":
+      return "Loading what it asks.";
+    default:
+      return null;
+  }
+}
+
 /** One thread in plain words: what happened, what it asks, and ways to answer. */
 export function NeedsYouDetail({
   entry,
@@ -72,9 +99,21 @@ export function NeedsYouDetail({
 }) {
   const { shell } = entry;
   const navigate = useNavigate();
-  const { canOperate, canRewrite, sendMessage, rewriteMessage, markAnswered } =
-    useThreadAnswer(shell);
+  const {
+    canOperate,
+    canRewrite,
+    sendMessage,
+    answerQuestion,
+    declineWithReason,
+    rewriteMessage,
+    markAnswered,
+  } = useThreadAnswer(shell);
   const [fullReplyOpen, setFullReplyOpen] = useState(false);
+  const [declining, setDeclining] = useState<RuntimeRequestId | null>(null);
+  const [sent, setSent] = useState<{ message: string; count: number } | null>(null);
+  const requests = useAtomValue(
+    environmentThreadDetails.pendingRequestsAtom(scopeThreadRef(shell.environmentId, shell.id)),
+  );
   const summary = currentReplySummary(shell, readThreadReplySummary(shell));
   const working = entry.group === "working";
   const completedAtMs = shell.latestRun?.completedAt
@@ -89,11 +128,51 @@ export function NeedsYouDetail({
       ? shell.source.latestVisibleMessage.text.trim()
       : "";
   const hasRequest = shell.hasPendingApprovals || shell.hasPendingUserInput;
+  const mode = needsYouAnswerMode(hasRequest, requests);
+  const decliningApproval =
+    mode.kind === "approval" && declining === mode.approval.requestId ? mode.approval : null;
   const badge = GROUP_BADGES[entry.group];
-  const send = async (text: string) => {
-    await sendMessage(text);
+  const answered = (message: string) => {
+    setSent((previous) => ({ message, count: (previous?.count ?? 0) + 1 }));
     onAnswered();
   };
+  const send = async (text: string) => {
+    await sendMessage(text);
+    answered(text);
+  };
+  const composer =
+    decliningApproval !== null
+      ? {
+          disabled: !canOperate,
+          notice: "Say why you are declining. It goes with the decline.",
+          placeholder: "Why not?",
+          sendLabel: "Decline and send",
+          onSend: async (text: string) => {
+            await declineWithReason(decliningApproval, text);
+            answered(text);
+          },
+          rewrite: null,
+        }
+      : mode.kind === "question"
+        ? {
+            disabled: !canOperate,
+            notice: "What you type answers the question above, word for word.",
+            placeholder: "Type your answer",
+            sendLabel: "Send answer",
+            onSend: async (text: string) => {
+              await answerQuestion(mode.request, text);
+              answered(text);
+            },
+            rewrite: null,
+          }
+        : {
+            disabled: !canOperate || mode.kind !== "reply",
+            notice: blockedNotice(mode),
+            placeholder: "Tell it what to do next",
+            sendLabel: "Send reply",
+            onSend: send,
+            rewrite: canRewrite ? rewriteMessage : null,
+          };
   const openThread = () => {
     void navigate({
       to: "/$environmentId/$threadId",
@@ -126,12 +205,14 @@ export function NeedsYouDetail({
         ) : summary !== null ? (
           <>
             <NeedsYouSummaryCard summary={summary} />
-            <NeedsYouReplyButtons
-              key={`${summary.runId}:${summary.requestId ?? ""}`}
-              replies={summary.replies}
-              disabled={!canOperate}
-              onSend={send}
-            />
+            {mode.kind === "reply" && summary.requestId === null ? (
+              <NeedsYouReplyButtons
+                key={summary.runId}
+                replies={summary.replies}
+                disabled={!canOperate}
+                onSend={send}
+              />
+            ) : null}
           </>
         ) : (
           <div className="flex flex-col gap-1.5">
@@ -155,11 +236,16 @@ export function NeedsYouDetail({
         {hasRequest ? (
           <NeedsYouRequestActions
             shell={shell}
+            requests={requests}
             canOperate={canOperate}
             onAnswered={() => {
               markAnswered();
               onAnswered();
             }}
+            declining={decliningApproval !== null}
+            onDeclineWithReason={() =>
+              setDeclining(mode.kind === "approval" ? mode.approval.requestId : null)
+            }
           />
         ) : null}
 
@@ -194,9 +280,17 @@ export function NeedsYouDetail({
           environmentId={shell.environmentId}
           ownerKey={`${shell.environmentId}:${shell.id}`}
           active={active}
-          disabled={!canOperate}
-          onSend={send}
-          rewrite={canRewrite ? rewriteMessage : null}
+          {...composer}
+          noticeAction={
+            decliningApproval === null ? null : (
+              <Button size="xs" variant="ghost-muted" onClick={() => setDeclining(null)}>
+                Cancel
+              </Button>
+            )
+          }
+          footer={
+            sent === null ? null : <NeedsYouSentNote key={sent.count} message={sent.message} />
+          }
         />
       </div>
     </div>

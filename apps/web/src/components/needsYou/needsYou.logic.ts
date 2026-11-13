@@ -1,5 +1,14 @@
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
+import {
+  buildPendingUserInputAnswers,
+  setPendingUserInputCustomAnswer,
+} from "@t3tools/client-runtime/state/pending-user-input";
 import { isThreadWorking } from "@t3tools/client-runtime/state/thread-inbox";
+import type {
+  PendingThreadRequests,
+  ThreadPendingApproval,
+  ThreadPendingUserInput,
+} from "@t3tools/client-runtime/state/thread-requests";
 import type { ReplySummary } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 
@@ -134,4 +143,63 @@ export function currentReplySummary(
   if (summary.runId !== shell.latestRun.runId) return null;
   const pendingRequestId = shell.source.pendingRuntimeRequest?.id ?? null;
   return summary.requestId === pendingRequestId ? summary : null;
+}
+
+/** A single question with fixed choices that one tap on a choice can answer. */
+export function canTapQuestionChoice(request: ThreadPendingUserInput): boolean {
+  const [question] = request.questions;
+  return (
+    question !== undefined &&
+    request.questions.length === 1 &&
+    !question.multiSelect &&
+    question.options.length > 0 &&
+    request.responseCapability === "live" &&
+    request.responseMode !== "message"
+  );
+}
+
+/** Typed text can answer one question that takes free text, while the request is still open. */
+export function canTypeAnswer(request: ThreadPendingUserInput): boolean {
+  const [question] = request.questions;
+  return (
+    question !== undefined &&
+    request.questions.length === 1 &&
+    question.allowCustomAnswer !== false &&
+    request.responseCapability !== "not_resumable"
+  );
+}
+
+/** The answers typed text gives the pending question, in the shape the chat composer sends. */
+export function typedQuestionAnswers(request: ThreadPendingUserInput, text: string) {
+  const [question] = request.questions;
+  if (question === undefined || !canTypeAnswer(request)) return null;
+  return buildPendingUserInputAnswers(request.questions, {
+    [question.id]: setPendingUserInputCustomAnswer(question, undefined, text),
+  });
+}
+
+/** Where the page's composer sends typed text, given what the thread waits on. */
+export type NeedsYouAnswerMode =
+  | { readonly kind: "reply" }
+  | { readonly kind: "question"; readonly request: ThreadPendingUserInput }
+  | { readonly kind: "approval"; readonly approval: ThreadPendingApproval }
+  /** A question typed text cannot answer; `tapChoice` says the page offers its choices. */
+  | { readonly kind: "untypeable"; readonly tapChoice: boolean }
+  /** The thread waits on a request whose details have not loaded yet. */
+  | { readonly kind: "loading" };
+
+export function needsYouAnswerMode(
+  hasPendingRequest: boolean,
+  requests: PendingThreadRequests | null,
+): NeedsYouAnswerMode {
+  const approval = requests?.approvals[0];
+  if (approval !== undefined) return { kind: "approval", approval };
+  const request = requests?.userInputs[0];
+  if (request !== undefined) {
+    return canTypeAnswer(request)
+      ? { kind: "question", request }
+      : { kind: "untypeable", tapChoice: canTapQuestionChoice(request) };
+  }
+  if (!hasPendingRequest) return { kind: "reply" };
+  return requests === null ? { kind: "loading" } : { kind: "untypeable", tapChoice: false };
 }
