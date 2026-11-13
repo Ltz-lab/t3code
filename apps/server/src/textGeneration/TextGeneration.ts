@@ -29,6 +29,11 @@ export type {
   CommitMessageGenerationResult,
   PrContentGenerationInput,
   PrContentGenerationResult,
+  ReplyRewriteGenerationInput,
+  ReplyRewriteGenerationResult,
+  ReplySummaryGenerationInput,
+  ReplySummaryGenerationResult,
+  ReplySummaryPendingRequest,
   ReviewGuideGenerationInput,
   ReviewGuideGenerationResult,
   ThreadTitleGenerationInput,
@@ -50,7 +55,9 @@ type TextGenerationOp =
   | "generateBranchName"
   | "generateThreadTitle"
   | "generateTranscriptionPostProcessing"
-  | "generateReviewGuide";
+  | "generateReviewGuide"
+  | "generateReplySummary"
+  | "generateReplyRewrite";
 
 const resolveInstance = (
   registry: ProviderInstanceRegistry.ProviderInstanceRegistry["Service"],
@@ -183,6 +190,16 @@ export const make = Effect.gen(function* () {
         input.modelSelection,
         (service, modelSelection) =>
           service.generateTranscriptionPostProcessing({ ...input, modelSelection }),
+      );
+    }),
+    generateReplySummary: Effect.fn("TextGeneration.generateReplySummary")(function (input) {
+      return generate("generateReplySummary", input.modelSelection, (service, modelSelection) =>
+        service.generateReplySummary({ ...input, modelSelection }),
+      );
+    }),
+    generateReplyRewrite: Effect.fn("TextGeneration.generateReplyRewrite")(function (input) {
+      return generate("generateReplyRewrite", input.modelSelection, (service, modelSelection) =>
+        service.generateReplyRewrite({ ...input, modelSelection }),
       );
     }),
   });

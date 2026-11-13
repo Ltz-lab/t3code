@@ -20,6 +20,8 @@ import type { ProviderTextGeneration } from "@t3tools/provider-core/server/textG
 import {
   TranscriptionPostProcessingOutput,
   investigationUnsupported,
+  replyRewriteOperation,
+  replySummaryOperation,
 } from "@t3tools/provider-core/server/textGenerationOperations";
 import {
   buildBranchNamePrompt,
@@ -354,6 +356,18 @@ export const makeMuseTextGeneration = Effect.fn("makeMuseTextGeneration")(functi
     });
   const generateReviewGuide: ProviderTextGeneration["generateReviewGuide"] = () =>
     Effect.fail(investigationUnsupported("generateReviewGuide", "Muse Code"));
+  const generateReplySummary: ProviderTextGeneration["generateReplySummary"] = Effect.fn(
+    "MuseTextGeneration.generateReplySummary",
+  )(function* (input) {
+    const operation = replySummaryOperation(input);
+    return yield* operation.finish(yield* runMuseJson(operation.request));
+  });
+  const generateReplyRewrite: ProviderTextGeneration["generateReplyRewrite"] = Effect.fn(
+    "MuseTextGeneration.generateReplyRewrite",
+  )(function* (input) {
+    const operation = replyRewriteOperation(input);
+    return operation.finish(yield* runMuseJson(operation.request));
+  });
   return {
     generateCommitMessage,
     generatePrContent,
@@ -361,5 +375,7 @@ export const makeMuseTextGeneration = Effect.fn("makeMuseTextGeneration")(functi
     generateThreadTitle,
     generateTranscriptionPostProcessing,
     generateReviewGuide,
+    generateReplySummary,
+    generateReplyRewrite,
   } satisfies ProviderTextGeneration;
 });

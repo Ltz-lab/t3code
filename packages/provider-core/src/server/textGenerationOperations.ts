@@ -5,17 +5,25 @@ import { type ChatAttachment, type ModelSelection, TextGenerationError } from "@
 import { formatGeneratedBranchName, sanitizeFeatureBranchName } from "@t3tools/shared/git";
 import { extractJsonObject } from "@t3tools/shared/schemaJson";
 
-import type { ProviderTextGeneration } from "./textGeneration.ts";
+import type {
+  ProviderTextGeneration,
+  ReplyRewriteGenerationInput,
+  ReplySummaryGenerationInput,
+} from "./textGeneration.ts";
 import {
   buildBranchNamePrompt,
   buildCommitMessagePrompt,
   buildPrContentPrompt,
+  buildReplyRewritePrompt,
+  buildReplySummaryPrompt,
   buildReviewGuidePrompt,
   buildThreadTitlePrompt,
 } from "./textGenerationPrompts.ts";
 import {
   sanitizeCommitSubject,
   sanitizePrTitle,
+  sanitizeReplyRewrite,
+  sanitizeReplySummary,
   sanitizeThreadTitle,
 } from "./textGenerationUtils.ts";
 
@@ -24,6 +32,40 @@ export type Operation = keyof ProviderTextGeneration;
 /** The structured reply every provider returns for voice transcript cleanup. */
 export const TranscriptionPostProcessingOutput = Schema.Struct({
   transcription: Schema.String,
+});
+
+/** Builds the reply summary request and cleans its output, for runners that do not use `fromRunner`. */
+export const replySummaryOperation = (input: ReplySummaryGenerationInput) => ({
+  request: {
+    operation: "generateReplySummary" as const,
+    cwd: input.cwd,
+    modelSelection: input.modelSelection,
+    ...buildReplySummaryPrompt(input),
+  },
+  finish: (generated: Parameters<typeof sanitizeReplySummary>[0]) => {
+    const summary = sanitizeReplySummary(generated);
+    return summary === null
+      ? Effect.fail(
+          new TextGenerationError({
+            operation: "generateReplySummary",
+            detail: "The model returned an empty reply summary.",
+          }),
+        )
+      : Effect.succeed(summary);
+  },
+});
+
+/** Builds the reply rewrite request and cleans its output, for runners that do not use `fromRunner`. */
+export const replyRewriteOperation = (input: ReplyRewriteGenerationInput) => ({
+  request: {
+    operation: "generateReplyRewrite" as const,
+    cwd: input.cwd,
+    modelSelection: input.modelSelection,
+    ...buildReplyRewritePrompt(input),
+  },
+  finish: (generated: { readonly message: string }) => ({
+    message: sanitizeReplyRewrite(generated.message, input.userText),
+  }),
 });
 
 export interface Request<S extends Schema.Top> {
@@ -182,6 +224,20 @@ export function fromRunner(name: string, run: Runner): ProviderTextGeneration {
     });
   });
 
+  const generateReplySummary: ProviderTextGeneration["generateReplySummary"] = Effect.fn(
+    `${name}.generateReplySummary`,
+  )(function* (input) {
+    const operation = replySummaryOperation(input);
+    return yield* operation.finish(yield* run(operation.request));
+  });
+
+  const generateReplyRewrite: ProviderTextGeneration["generateReplyRewrite"] = Effect.fn(
+    `${name}.generateReplyRewrite`,
+  )(function* (input) {
+    const operation = replyRewriteOperation(input);
+    return operation.finish(yield* run(operation.request));
+  });
+
   return {
     generateCommitMessage,
     generatePrContent,
@@ -189,5 +245,7 @@ export function fromRunner(name: string, run: Runner): ProviderTextGeneration {
     generateThreadTitle,
     generateTranscriptionPostProcessing,
     generateReviewGuide,
+    generateReplySummary,
+    generateReplyRewrite,
   } satisfies ProviderTextGeneration;
 }

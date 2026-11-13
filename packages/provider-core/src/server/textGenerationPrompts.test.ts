@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { normalizeCliError } from "./textGenerationUtils.ts";
+import { ReplySummaryDraft } from "@t3tools/contracts";
+
+import { buildReplyRewritePrompt, buildReplySummaryPrompt } from "./textGenerationPrompts.ts";
+import { normalizeCliError, toJsonSchemaObject } from "./textGenerationUtils.ts";
 
 describe("normalizeCliError", () => {
   it("does not expose CLI failure details in the public error message", () => {
@@ -13,5 +16,33 @@ describe("normalizeCliError", () => {
 
     expect(result.detail).toBe("Failed to generate a commit message");
     expect(result.message).not.toContain("secret-token");
+  });
+});
+
+describe("buildReplySummaryPrompt", () => {
+  it("asks the model for exactly the fields of the stored summary", () => {
+    const { outputSchema } = buildReplySummaryPrompt({ replyText: "Done." });
+    const schema = toJsonSchemaObject(outputSchema) as { required: ReadonlyArray<string> };
+
+    expect([...schema.required].sort()).toEqual(Object.keys(ReplySummaryDraft.fields).sort());
+  });
+
+  it("ties the replies to a pending question's options, in order", () => {
+    const { prompt } = buildReplySummaryPrompt({
+      replyText: "Which theme should I use?",
+      pendingRequest: { kind: "question", text: "Pick a theme", options: ["Blue", " ", "Green"] },
+    });
+
+    expect(prompt).toContain("whatYouNeedToDo must describe it");
+    expect(prompt).toContain("The replies must be its options");
+    expect(prompt).toContain("Its options:\n- Blue\n- Green");
+  });
+});
+
+describe("buildReplyRewritePrompt", () => {
+  it("asks for the user's exact words as the last line", () => {
+    const { prompt } = buildReplyRewritePrompt({ userText: " yes, that one ", replyText: "" });
+
+    expect(prompt).toContain(`exact last line: The user's own words: "yes, that one"`);
   });
 });

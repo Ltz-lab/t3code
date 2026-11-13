@@ -286,6 +286,43 @@ it.layer(layerClaudeTextGenerationTest)("ClaudeTextGeneration", (it) => {
       ),
   );
 
+  it.effect("summarizes a reply outside the project and cleans the summary", () =>
+    withFakeClaudeEnv(
+      {
+        output: JSON.stringify({
+          structured_output: {
+            whatHappened: "  The agent fixed the login page.  ",
+            whatYouNeedToDo: "Pick which page to fix next.",
+            watchOut: "",
+            replies: [
+              { label: "Settings page", message: "Fix the settings page next." },
+              { label: " ", message: "Dropped because it has no label." },
+            ],
+          },
+        }),
+        cwdMustNotBe: process.cwd(),
+      },
+      (textGeneration) =>
+        Effect.gen(function* () {
+          const generated = yield* textGeneration.generateReplySummary({
+            cwd: process.cwd(),
+            replyText: "I fixed the login page. Should I do the settings page next?",
+            modelSelection: {
+              instanceId: ProviderInstanceId.make("claudeAgent"),
+              model: SYNTHETIC_CLAUDE_STANDARD_MODEL,
+            },
+          });
+
+          expect(generated).toEqual({
+            whatHappened: "The agent fixed the login page.",
+            whatYouNeedToDo: "Pick which page to fix next.",
+            watchOut: null,
+            replies: [{ label: "Settings page", message: "Fix the settings page next." }],
+          });
+        }),
+    ),
+  );
+
   it.effect("sends thread title instructions to the provider prompt", () =>
     withFakeClaudeEnv(
       {

@@ -1,4 +1,9 @@
-import { TextGenerationError } from "@t3tools/contracts";
+import {
+  REPLY_SUMMARY_LIMITS,
+  type ReplySummaryDraft,
+  type ReplySummaryReply,
+  TextGenerationError,
+} from "@t3tools/contracts";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
@@ -83,6 +88,65 @@ export function sanitizeThreadTitle(raw: string): string {
     end -= 1;
   }
   return `${normalized.slice(0, end).trimEnd()}...`;
+}
+
+/** Cut to `maxChars` at a grapheme boundary, preferring a word break, and mark the cut. */
+function cutText(value: string, maxChars: number): string {
+  if (value.length <= maxChars) return value;
+  let cut = "";
+  for (const { segment } of new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(
+    value,
+  )) {
+    if (cut.length + segment.length > maxChars - 1) break;
+    cut += segment;
+  }
+  const wordBreak = cut.lastIndexOf(" ");
+  if (wordBreak >= maxChars * 0.6) cut = cut.slice(0, wordBreak);
+  return `${cut.trimEnd()}…`;
+}
+
+function cleanLine(value: string | null, maxChars: number): string | null {
+  const collapsed = value?.replace(/\s+/g, " ").trim() ?? "";
+  // Models sometimes spell out an empty field instead of returning null.
+  if (collapsed.length === 0 || /^(null|none|n\/a)\.?$/i.test(collapsed)) return null;
+  return cutText(collapsed, maxChars);
+}
+
+/** Fit a model's summary to the contract limits; null when it has nothing to say. */
+export function sanitizeReplySummary(raw: {
+  readonly whatHappened: string;
+  readonly whatYouNeedToDo: string | null;
+  readonly watchOut: string | null;
+  readonly replies: ReadonlyArray<{ readonly label: string; readonly message: string }>;
+}): ReplySummaryDraft | null {
+  const whatHappened = cleanLine(raw.whatHappened, REPLY_SUMMARY_LIMITS.block);
+  if (whatHappened === null) return null;
+  const replies: ReplySummaryReply[] = [];
+  for (const reply of raw.replies) {
+    const label = cleanLine(reply.label, REPLY_SUMMARY_LIMITS.label);
+    const message = reply.message.trim();
+    if (label === null || message.length === 0) continue;
+    replies.push({ label, message: cutText(message, REPLY_SUMMARY_LIMITS.message) });
+    if (replies.length === REPLY_SUMMARY_LIMITS.replies) break;
+  }
+  return {
+    whatHappened,
+    whatYouNeedToDo: cleanLine(raw.whatYouNeedToDo, REPLY_SUMMARY_LIMITS.block),
+    watchOut: cleanLine(raw.watchOut, REPLY_SUMMARY_LIMITS.block),
+    replies,
+  };
+}
+
+export function replyRewriteWordsLine(userText: string): string {
+  return `The user's own words: "${userText.trim()}"`;
+}
+
+const REPLY_REWRITE_WORDS_LINE = /(?:^|\n)[ \t]*the user['’]s own words:[\s\S]*$/i;
+
+/** Always end with the user's exact words, however the model wrote or skipped that line. */
+export function sanitizeReplyRewrite(raw: string, userText: string): string {
+  const body = raw.replace(REPLY_REWRITE_WORDS_LINE, "").trim() || userText.trim();
+  return [body, replyRewriteWordsLine(userText)].filter(Boolean).join("\n\n");
 }
 
 function cliLabel(cliName: string): string {

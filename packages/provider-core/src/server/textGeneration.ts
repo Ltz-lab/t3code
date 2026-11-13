@@ -3,6 +3,8 @@ import type {
   ChatAttachment,
   ModelSelection,
   PullRequestReviewGuide,
+  ReplyRewrite,
+  ReplySummaryDraft,
   TextGenerationError,
 } from "@t3tools/contracts";
 import type * as Effect from "effect/Effect";
@@ -81,6 +83,39 @@ export interface TranscriptionPostProcessingInput {
 export interface TranscriptionPostProcessingResult {
   transcription: string;
 }
+
+/** A question or approval the thread is waiting on the user to answer. */
+export interface ReplySummaryPendingRequest {
+  readonly kind: "question" | "approval";
+  readonly text: string;
+  readonly options?: ReadonlyArray<string> | undefined;
+}
+
+export interface ReplySummaryGenerationInput {
+  /** A scratch directory, never the project: the reply carries all the context. */
+  cwd: string;
+  replyText: string;
+  pendingRequest?: ReplySummaryPendingRequest | undefined;
+  threadTitle?: string | undefined;
+  lastUserMessage?: string | undefined;
+  modelSelection: ModelSelection;
+}
+
+export type ReplySummaryGenerationResult = ReplySummaryDraft;
+
+export interface ReplyRewriteGenerationInput {
+  /** A scratch directory, never the project. */
+  cwd: string;
+  /** Typed or dictated, so it may carry speech-to-text mistakes. */
+  userText: string;
+  /** The agent reply being answered; may be empty. */
+  replyText: string;
+  pendingQuestion?: string | undefined;
+  modelSelection: ModelSelection;
+}
+
+export type ReplyRewriteGenerationResult = ReplyRewrite;
+
 export interface ReviewGuideStackLayer {
   readonly number: number;
   readonly title: string | null;
@@ -130,4 +165,14 @@ export interface ProviderTextGeneration {
   readonly generateReviewGuide: (
     input: ReviewGuideGenerationInput,
   ) => Effect.Effect<ReviewGuideGenerationResult, TextGenerationError>;
+
+  /** Summarize an agent reply in plain words for the yesman screen. */
+  readonly generateReplySummary: (
+    input: ReplySummaryGenerationInput,
+  ) => Effect.Effect<ReplySummaryGenerationResult, TextGenerationError>;
+
+  /** Expand the user's short answer into the full message sent to the agent. */
+  readonly generateReplyRewrite: (
+    input: ReplyRewriteGenerationInput,
+  ) => Effect.Effect<ReplyRewriteGenerationResult, TextGenerationError>;
 }

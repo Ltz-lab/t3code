@@ -2,7 +2,7 @@ import * as Schema from "effect/Schema";
 
 import { IsoDateTime, RunId, RuntimeRequestId, TrimmedNonEmptyString } from "./baseSchemas.ts";
 
-const REPLY_SUMMARY_LIMITS = {
+export const REPLY_SUMMARY_LIMITS = {
   block: 320,
   label: 32,
   message: 600,
@@ -31,6 +31,12 @@ export const ReplySummaryDraft = Schema.Struct({
   replies: Schema.Array(ReplySummaryReply),
 });
 export type ReplySummaryDraft = typeof ReplySummaryDraft.Type;
+
+/** The user's short answer, rewritten into the full message sent to the agent. */
+export const ReplyRewrite = Schema.Struct({
+  message: TrimmedNonEmptyString,
+});
+export type ReplyRewrite = typeof ReplyRewrite.Type;
 
 /** The stored summary of a thread's latest reply. A newer run or request replaces it. */
 export const ReplySummary = Schema.Struct({

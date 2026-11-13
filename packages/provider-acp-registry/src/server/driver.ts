@@ -83,6 +83,8 @@ const makeUnsupportedTextGeneration = (): ProviderTextGeneration => {
     generateThreadTitle: () => unsupported("generateThreadTitle"),
     generateTranscriptionPostProcessing: () => unsupported("generateTranscriptionPostProcessing"),
     generateReviewGuide: () => unsupported("generateReviewGuide"),
+    generateReplySummary: () => unsupported("generateReplySummary"),
+    generateReplyRewrite: () => unsupported("generateReplyRewrite"),
   };
 };
 

@@ -292,6 +292,8 @@ function createTextGeneration(
     generateTranscriptionPostProcessing: () =>
       Effect.succeed({ transcription: "processed transcript" }),
     generateReviewGuide: () => Effect.succeed({ stops: [] }),
+    generateReplySummary: () => Effect.die("unused"),
+    generateReplyRewrite: () => Effect.die("unused"),
     ...overrides,
   };
 
@@ -352,6 +354,8 @@ function createTextGeneration(
         ),
       ),
     generateReviewGuide: (input) => implementation.generateReviewGuide(input),
+    generateReplySummary: (input) => implementation.generateReplySummary(input),
+    generateReplyRewrite: (input) => implementation.generateReplyRewrite(input),
   };
 }
 

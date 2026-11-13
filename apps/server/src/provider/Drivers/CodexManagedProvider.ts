@@ -289,6 +289,10 @@ export const makeManagedCodexProvider = Effect.fn("makeManagedCodexProvider")(fu
       ),
     generateReviewGuide: (value) =>
       protect("generateReviewGuide", nativeGeneration.generateReviewGuide(value)),
+    generateReplySummary: (value) =>
+      protect("generateReplySummary", nativeGeneration.generateReplySummary(value)),
+    generateReplyRewrite: (value) =>
+      protect("generateReplyRewrite", nativeGeneration.generateReplyRewrite(value)),
   };
   return {
     instanceId,

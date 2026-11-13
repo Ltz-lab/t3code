@@ -160,6 +160,16 @@ function selectOpenCodeRuntimeTextGeneration(
         v1: v1.generateReviewGuide(input),
         v2: v2.generateReviewGuide(input),
       }),
+    generateReplySummary: (input) =>
+      byOpenCodeRuntime(probe.get, {
+        v1: v1.generateReplySummary(input),
+        v2: v2.generateReplySummary(input),
+      }),
+    generateReplyRewrite: (input) =>
+      byOpenCodeRuntime(probe.get, {
+        v1: v1.generateReplyRewrite(input),
+        v2: v2.generateReplyRewrite(input),
+      }),
   };
 }
 
