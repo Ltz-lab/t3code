@@ -7,6 +7,7 @@ import * as PullRequestSyncReactor from "./orchestration-v2/PullRequestSyncReact
 import * as PullRequestWatchReactor from "./orchestration-v2/PullRequestWatchReactor.ts";
 import * as DelegatedTaskQuestionReactor from "./orchestration-v2/DelegatedTaskQuestionReactor.ts";
 import * as ReplySummaryGenerator from "./orchestration-v2/ReplySummaryGenerator.ts";
+import * as ReplyRewriteService from "./orchestration-v2/ReplyRewriteService.ts";
 import * as ReplySummaryReactor from "./orchestration-v2/ReplySummaryReactor.ts";
 // Effect wraps this raw Node HTTP server after its startup and write-error guards attach.
 // @effect-diagnostics nodeBuiltinImport:off
@@ -669,8 +670,7 @@ const layerRuntimeCoreDependenciesBase = Layer.mergeAll(
     }),
   ).pipe(
     Layer.provide(ReplySummaryReactor.layer),
-    // Placeholder until the model-backed generator that reads settings is wired in.
-    Layer.provide(ReplySummaryGenerator.layerDisabled),
+    Layer.provide(ReplySummaryGenerator.layer),
     Layer.provide(ProjectionStoreV2.layer),
   ),
   ProviderUsageLimitsIngestion.layer,
@@ -812,6 +812,7 @@ const layerMakeRoutes = Layer.mergeAll(
   Layer.provide(
     PullRequestReviewGuideService.layer.pipe(Layer.provide(PullRequestReviewGuides.layer)),
   ),
+  Layer.provide(ReplyRewriteService.layer.pipe(Layer.provide(ProjectionStoreV2.layer))),
   // delegate_task to a linked environment, from /mcp and the follower above.
   Layer.provide(RemoteDelegation.layer.pipe(Layer.provide(ProjectionStoreV2.layer))),
   // Links agents ask for: shown in a thread from /mcp, answered over WebSocket.

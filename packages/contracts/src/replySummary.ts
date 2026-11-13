@@ -1,6 +1,12 @@
 import * as Schema from "effect/Schema";
 
-import { IsoDateTime, RunId, RuntimeRequestId, TrimmedNonEmptyString } from "./baseSchemas.ts";
+import {
+  IsoDateTime,
+  RunId,
+  RuntimeRequestId,
+  ThreadId,
+  TrimmedNonEmptyString,
+} from "./baseSchemas.ts";
 
 export const REPLY_SUMMARY_LIMITS = {
   block: 320,
@@ -37,6 +43,13 @@ export const ReplyRewrite = Schema.Struct({
   message: TrimmedNonEmptyString,
 });
 export type ReplyRewrite = typeof ReplyRewrite.Type;
+
+/** The user's short answer to the thread's latest reply, before it is sent. */
+export const ReplyRewriteInput = Schema.Struct({
+  threadId: ThreadId,
+  text: TrimmedNonEmptyString,
+});
+export type ReplyRewriteInput = typeof ReplyRewriteInput.Type;
 
 /** The stored summary of a thread's latest reply. A newer run or request replaces it. */
 export const ReplySummary = Schema.Struct({
