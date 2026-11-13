@@ -669,8 +669,7 @@ const layerRuntimeCoreDependenciesBase = Layer.mergeAll(
     }),
   ).pipe(
     Layer.provide(ReplySummaryReactor.layer),
-    // Placeholder until the model-backed generator that reads settings is wired in.
-    Layer.provide(ReplySummaryGenerator.layerDisabled),
+    Layer.provide(ReplySummaryGenerator.layer),
     Layer.provide(ProjectionStoreV2.layer),
   ),
   ProviderUsageLimitsIngestion.layer,
