@@ -23,6 +23,7 @@ import {
   SidebarTrigger,
   useSidebar,
 } from "../ui/sidebar";
+import { NeedsYouSidebarButton } from "../needsYou/NeedsYouSidebarButton";
 import { PullRequestGlyph } from "../pullRequest/pullRequestIcons";
 import { useOpenLayoutPage } from "../../layout/pageNavigation";
 import { isSidebarUtilityPage, useNavigateToMainApp } from "./mainAppLocation";
@@ -150,6 +151,10 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
     closeMobileSidebar();
     void openLayoutPage("pull-requests");
   };
+  const handleNeedsYouClick = () => {
+    closeMobileSidebar();
+    void openLayoutPage("needs-you");
+  };
   const handleSettingsClick = () => {
     closeMobileSidebar();
     void navigate({ to: "/settings", search: { pane: undefined } });
@@ -177,7 +182,7 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
           </SidebarMenuButton>
         </SidebarMenuItem>
       ) : (
-        // Keep the three utilities in the design's compact, icon-only row.
+        // Keep the utilities in the design's compact, icon-only row.
         <SidebarMenuItem className="shrink-0">
           <div className="flex gap-1">
             <SidebarUtilityItem
@@ -185,6 +190,7 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
               label="Settings"
               onClick={handleSettingsClick}
             />
+            <NeedsYouSidebarButton onClick={handleNeedsYouClick} />
             {pullRequestsSupported ? (
               <SidebarUtilityItem
                 icon={<PullRequestGlyph.pullRequest className="size-4" />}
