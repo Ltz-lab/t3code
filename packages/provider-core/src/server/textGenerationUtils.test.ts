@@ -114,24 +114,19 @@ describe("sanitizeReplySummary", () => {
 });
 
 describe("sanitizeReplyRewrite", () => {
-  const words = `The user's own words: "yeah the second one"`;
-
   it.each([
-    { name: "keeps the model's closing line", raw: `Use the blue theme.\n\n${words}` },
+    { name: "keeps a plain rewrite", raw: "  Use the blue theme.  " },
     {
-      name: "replaces a misquoted closing line",
-      raw: `Use the blue theme.\nThe user’s own words: "yes the 2nd one"`,
+      name: "drops a quoted line of the user's words",
+      raw: `Use the blue theme.\n\nThe user’s own words: "yes the 2nd one"`,
     },
-    { name: "adds a missing closing line", raw: "  Use the blue theme.  " },
   ])("$name", ({ raw }) => {
-    expect(sanitizeReplyRewrite(raw, " yeah the second one ")).toBe(
-      `Use the blue theme.\n\n${words}`,
-    );
+    expect(sanitizeReplyRewrite(raw, "yeah the second one")).toBe("Use the blue theme.");
   });
 
   it("falls back to the user's text when the model returns nothing else", () => {
-    expect(sanitizeReplyRewrite(words, "yeah the second one")).toBe(
-      `yeah the second one\n\n${words}`,
+    expect(sanitizeReplyRewrite(`The user's own words: "yeah"`, " yeah the second one ")).toBe(
+      "yeah the second one",
     );
   });
 });

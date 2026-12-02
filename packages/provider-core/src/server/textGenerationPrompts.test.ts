@@ -2,7 +2,7 @@ import { describe, expect, it } from "vite-plus/test";
 
 import { ReplySummaryDraft } from "@t3tools/contracts";
 
-import { buildReplyRewritePrompt, buildReplySummaryPrompt } from "./textGenerationPrompts.ts";
+import { buildReplySummaryPrompt } from "./textGenerationPrompts.ts";
 import { normalizeCliError, toJsonSchemaObject } from "./textGenerationUtils.ts";
 
 describe("normalizeCliError", () => {
@@ -36,13 +36,5 @@ describe("buildReplySummaryPrompt", () => {
     expect(prompt).toContain("whatYouNeedToDo must say in plain words what it asks");
     expect(prompt).toContain("replies must be an empty list");
     expect(prompt).toContain("Its options:\n- Blue\n- Green");
-  });
-});
-
-describe("buildReplyRewritePrompt", () => {
-  it("asks for the user's exact words as the last line", () => {
-    const { prompt } = buildReplyRewritePrompt({ userText: " yes, that one ", replyText: "" });
-
-    expect(prompt).toContain(`exact last line: The user's own words: "yes, that one"`);
   });
 });

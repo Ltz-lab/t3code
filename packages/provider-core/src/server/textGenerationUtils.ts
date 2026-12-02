@@ -141,16 +141,11 @@ export function sanitizeReplySummary(
   };
 }
 
-export function replyRewriteWordsLine(userText: string): string {
-  return `The user's own words: "${userText.trim()}"`;
-}
-
 const REPLY_REWRITE_WORDS_LINE = /(?:^|\n)[ \t]*the user['’]s own words:[\s\S]*$/i;
 
-/** Always end with the user's exact words, however the model wrote or skipped that line. */
+/** Drops a quoted "user's own words" line the model may still add, and falls back to the user's text when nothing is left. */
 export function sanitizeReplyRewrite(raw: string, userText: string): string {
-  const body = raw.replace(REPLY_REWRITE_WORDS_LINE, "").trim() || userText.trim();
-  return [body, replyRewriteWordsLine(userText)].filter(Boolean).join("\n\n");
+  return raw.replace(REPLY_REWRITE_WORDS_LINE, "").trim() || userText.trim();
 }
 
 function cliLabel(cliName: string): string {
