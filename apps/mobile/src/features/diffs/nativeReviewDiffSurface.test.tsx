@@ -21,6 +21,8 @@ const mocks = vi.hoisted(() => ({
   tokenCompletion: null as Promise<boolean> | null,
   onDebug: undefined as NativeReviewDiffViewProps["onDebug"],
   autoViewport: false,
+  contentResetKeyLandsLate: false,
+  nativeMounts: 0,
   rows: vi.fn(),
   tokens: vi.fn(),
   highlight: vi.fn(),
@@ -30,22 +32,33 @@ function RawView({
   ref: nativeRef,
   onDebug,
   initialFileId,
-  contentResetKey,
+  contentResetKey = "",
 }: NativeReviewDiffViewProps & { ref: Ref<unknown> }) {
   const [content, setContent] = useState({ resetKey: contentResetKey, rows: "" });
-  const rows = content.resetKey === contentResetKey ? content.rows : "";
+  // Native setContentResetKey clears rows unless the key is unchanged.
+  const setContentResetKey = (resetKey: string) =>
+    setContent((current) => (current.resetKey === resetKey ? current : { resetKey, rows: "" }));
   const [tokenRowIds, setTokenRowIds] = useState<string[]>([]);
+  // Android Fabric can apply a prop update after an AsyncFunction call made later.
+  if (!mocks.contentResetKeyLandsLate && content.resetKey !== contentResetKey) {
+    setContentResetKey(contentResetKey);
+  }
   useLayoutEffect(() => {
     mocks.onDebug = onDebug;
   });
+  useLayoutEffect(() => {
+    mocks.nativeMounts += 1;
+  }, []);
   useImperativeHandle(nativeRef, () => ({
-    async setRowsJson(value: string) {
+    async setRowsJson(value: string, resetKey?: string) {
       mocks.rows(value);
       if (mocks.registrationFailures > 0) {
         mocks.registrationFailures -= 1;
         throw new Error("Unable to find the 'T3ReviewDiffSurface' view for this native tag");
       }
-      setContent({ resetKey: contentResetKey, rows: value });
+      if (resetKey !== undefined) setContentResetKey(resetKey);
+      setContent((current) => ({ ...current, rows: value }));
+      setContentResetKey(contentResetKey);
       if (mocks.autoViewport) {
         const decoded = JSON.parse(value) as NativeReviewDiffData["rows"];
         onDebug?.({
@@ -79,14 +92,18 @@ function RawView({
   }));
   return (
     <div data-token-rows={tokenRowIds.join(",")}>
-      {rows ? "Rendered diff" : "Blank native surface"}
+      {content.rows ? "Rendered diff" : "Blank native surface"}
     </div>
   );
 }
 
 vi.mock("expo", () => ({ requireNativeView: () => RawView }));
 vi.mock("react-native", () => ({
+  StyleSheet: { absoluteFill: {} },
   View: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
+}));
+vi.mock("../../components/ui/AppActivityIndicator", () => ({
+  AppActivityIndicator: () => <div data-testid="default-loading" />,
 }));
 vi.mock("../../components/ui/EmptyState", () => ({
   EmptyState: ({
@@ -141,6 +158,8 @@ function setup(integrated = false) {
   mocks.tokenCompletion = null;
   mocks.onDebug = undefined;
   mocks.autoViewport = false;
+  mocks.contentResetKeyLandsLate = false;
+  mocks.nativeMounts = 0;
   mocks.rows.mockClear();
   mocks.tokens.mockClear();
   mocks.highlight
@@ -209,6 +228,7 @@ function setup(integrated = false) {
     const onDebug: NonNullable<NativeReviewDiffViewProps["onDebug"]> = (event) =>
       handlePullRequestDiffDebugEvent(event, {
         rowCount: data.rows.length,
+        lastShownRowIndex: data.rows.length - 1,
         targetFileId,
         focusIndex: -1,
         isIos: true,
@@ -251,6 +271,21 @@ function setup(integrated = false) {
     async mountPullRequest(targetFileId?: string) {
       await act(async () => root.render(<PullRequestDiff targetFileId={targetFileId} />));
     },
+    async showSection(contentResetKey: string, loadingFallback?: ReactNode) {
+      await act(async () =>
+        root.render(
+          <NativeDiff
+            rowsJson='[{"kind":"line","id":"r0"}]'
+            contentResetKey={contentResetKey}
+            loadingFallback={loadingFallback}
+            appearanceScheme="light"
+            themeJson="{}"
+            rowHeight={20}
+            contentWidth={300}
+          />,
+        ),
+      );
+    },
     async collapseFiles(fileIds: ReadonlyArray<string>) {
       collapsedFileIds = fileIds;
       await act(async () => root.render(<PullRequestDiff />));
@@ -263,6 +298,9 @@ function setup(integrated = false) {
         ),
       };
       await act(async () => root.render(<PullRequestDiff />));
+    },
+    get isDefaultLoadingShown() {
+      return container.querySelector("[data-testid=default-loading]") !== null;
     },
     get tokenRows() {
       return container.querySelector("[data-token-rows]")?.getAttribute("data-token-rows");
@@ -293,6 +331,13 @@ function setup(integrated = false) {
       expect(button?.textContent).toBe("Retry diff");
       act(() => button!.click());
     },
+    rowsDecoded(contentResetKey: string) {
+      act(() =>
+        mocks.onDebug?.({
+          nativeEvent: { message: "rows-decoded", contentResetKey },
+        } as unknown as Parameters<NonNullable<NativeReviewDiffViewProps["onDebug"]>>[0]),
+      );
+    },
     decodeFailure() {
       act(() =>
         mocks.onDebug?.({
@@ -319,6 +364,66 @@ it("retries transient native registration without replacing the diff with an err
   expect(screen.container.textContent).toBe("Blank native surface");
   await screen.deliverPayloads();
   expect(screen.container.textContent).toBe("Rendered diff");
+});
+
+it("renders identical rows after switching sections when the reset key prop lands late", async () => {
+  using screen = setup(true);
+  await screen.showSection("thread:git:changes");
+  await screen.deliverPayloads();
+  expect(screen.container.textContent).toBe("Rendered diff");
+
+  mocks.contentResetKeyLandsLate = true;
+  await screen.showSection("thread:git:working-tree");
+  await screen.deliverPayloads();
+  expect(screen.container.textContent).toBe("Rendered diff");
+});
+
+it("keeps the loading status until the current section's rows are decoded", async () => {
+  using screen = setup(true);
+  await screen.showSection("thread:git:changes", "Loading diff…");
+  await screen.deliverPayloads();
+  screen.rowsDecoded("thread:git:changes");
+  expect(screen.container.textContent).toBe("Rendered diff");
+
+  await screen.showSection("thread:git:working-tree", "Loading diff…");
+  await screen.deliverPayloads();
+  screen.rowsDecoded("thread:git:changes");
+  expect(screen.container.textContent).toContain("Loading diff…");
+
+  // Native clears its rows on every key change, so returning to a decoded section waits again.
+  await screen.showSection("thread:git:changes", "Loading diff…");
+  await screen.deliverPayloads();
+  expect(screen.container.textContent).toContain("Loading diff…");
+  screen.rowsDecoded("thread:git:changes");
+  expect(screen.container.textContent).toBe("Rendered diff");
+});
+
+it("shows a spinner until rows decode when the caller passes no loading status", async () => {
+  using screen = setup(true);
+  await screen.showSection("source:a.ts");
+  await screen.deliverPayloads();
+  expect(screen.isDefaultLoadingShown).toBe(true);
+  screen.rowsDecoded("source:a.ts");
+  expect(screen.isDefaultLoadingShown).toBe(false);
+});
+
+it("keeps the native view mounted when the loading status prop changes", async () => {
+  using screen = setup(true);
+  await screen.showSection("thread:git:changes");
+  await screen.showSection("thread:git:changes", "Loading diff…");
+  await screen.showSection("thread:git:changes");
+  expect(mocks.nativeMounts).toBe(1);
+});
+
+it("clears the loading status for rows-decoded events without a reset key", async () => {
+  using screen = setup(true);
+  await screen.showSection("thread:git:changes", "Loading diff…");
+  act(() =>
+    mocks.onDebug?.({
+      nativeEvent: { message: "rows-decoded" },
+    } as unknown as Parameters<NonNullable<NativeReviewDiffViewProps["onDebug"]>>[0]),
+  );
+  expect(screen.container.textContent).not.toContain("Loading diff…");
 });
 
 it.each([false, undefined])(

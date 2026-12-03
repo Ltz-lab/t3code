@@ -103,6 +103,43 @@ describe("resolveDisplayedThreadPr", () => {
     expect(resolveDisplayedThreadPrProvider(input)).toEqual(provider);
   });
 
+  it.each(["open", "merged", "closed"] as const)(
+    "only shows an unlinked branch PR while open (state=%s)",
+    (state) => {
+      const branchPr = { ...mergedPr, state };
+      const input = {
+        threadBranch: featureBranch,
+        gitStatus: status({ pr: branchPr, sourceControlProvider: provider }),
+      };
+
+      expect(resolveDisplayedThreadPr(input)).toEqual(state === "open" ? branchPr : null);
+      expect(resolveDisplayedThreadPrProvider(input)).toEqual(
+        state === "open" ? provider : undefined,
+      );
+    },
+  );
+
+  it("hides the open branch PR once it is unlinked from the thread", () => {
+    const branchPr = { ...mergedPr, state: "open" as const };
+    const dismissed = {
+      host: "github.com",
+      repository: "pingdotgg/t3code",
+      number: branchPr.number,
+      url: branchPr.url,
+      source: "stack-dismissed" as const,
+      linkedAt: "2026-09-03T00:00:00.000Z",
+      snapshot: null,
+      stack: null,
+    };
+    expect(
+      resolveDisplayedThreadPr({
+        threadBranch: featureBranch,
+        gitStatus: status({ pr: branchPr }),
+        pullRequests: [dismissed],
+      }),
+    ).toBeNull();
+  });
+
   it("never attaches a PR reported by main to the feature thread", () => {
     const mainPr = {
       number: 99,

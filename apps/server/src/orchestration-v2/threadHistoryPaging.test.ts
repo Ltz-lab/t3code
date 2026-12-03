@@ -2,6 +2,7 @@ import {
   MessageId,
   NodeId,
   RunId,
+  RuntimeRequestId,
   ThreadId,
   TurnItemId,
   type OrchestrationV2ProjectedTurnItem,
@@ -65,6 +66,25 @@ function makeRow(
     },
   };
 }
+
+it("reads before a rolled-back history anchor even after new rows occupy its old position", () => {
+  const beforeRollback = Array.from({ length: 974 }, (_, index) => makeRow(index));
+  const initial = selectRecentTimelineWindow({ items: beforeRollback, snapshotSequence: 1 });
+  expect(initial.items[0]?.item.ordinal).toBe(900);
+  const afterRollback = [
+    ...beforeRollback.slice(0, 299),
+    ...Array.from({ length: 900 }, (_, index) => makeRow(1200 + index)),
+  ].map((row, position) => ({ ...row, position }));
+
+  const older = selectHistoryPageFromCursor({
+    items: afterRollback,
+    cursor: initial.nextCursor!,
+    snapshotSequence: 2,
+  });
+  expect(older.items.map((row) => row.item.ordinal)).toEqual(
+    Array.from({ length: 75 }, (_, index) => 225 + index),
+  );
+});
 
 function makeTurnStart(
   index: number,
@@ -184,6 +204,15 @@ describe("threadHistoryPaging", () => {
       return { ...row, item: { ...row.item, runId: RUN, runStatus: "completed" } };
     });
     expect(deferWorkHistoryRows(work.slice(0, 150))).toHaveLength(150);
+    // A jump to an entry folds the smaller groups on its way too.
+    const folded = deferWorkHistoryRows(work.slice(0, 2), 1);
+    expect(folded.map((row) => row.item.deferredWork?.itemCount)).toEqual([2]);
+    const target = work[1]!;
+    expect(deferWorkHistoryRows(work.slice(0, 2), 1, target.sourceItemId)).toEqual([
+      ...folded,
+      target,
+    ]);
+    expect(deferWorkHistoryRows(work.slice(0, 1), 1)[0]!.item.deferredWork).toBeUndefined();
     const deferredWork = deferWorkHistoryRows(work)[0]!.item.deferredWork!;
     expect(deferredWork.itemCount).toBe(151);
     expect(decodeThreadHistoryCursor(deferredWork.cursor).p).toBe(151);
@@ -395,6 +424,38 @@ describe("threadHistoryPaging", () => {
     expect([...older.items, ...first.items].map((row) => row.sourceItemId)).toEqual(
       items.map((row) => row.sourceItemId),
     );
+
+    // A caller that holds only the newest rows gets the same page when it says what it left
+    // out: a user turn, and run 3, whose late notification is then not a new turn.
+    const late = items.with(402, inRun(402, 3, notification("Late")));
+    const cursor = encodeThreadHistoryCursor({
+      snapshotSequence: 1,
+      sourceThreadId: THREAD,
+      sourceItemId: late.at(-1)!.sourceItemId,
+      position: late.length - 1,
+    });
+    const prefix = { hasUserTurn: true, startedRuns: new Set(["run-3"]) };
+    const whole = selectHistoryPageFromCursor({ items: late, cursor, snapshotSequence: 1, policy });
+    expect(whole.items[0]?.sourceItemId).toBe(`item-${11 * 4 + 1}`);
+    expect(
+      selectHistoryPageFromCursor({
+        items: late.slice(22),
+        cursor,
+        snapshotSequence: 1,
+        policy,
+        prefix,
+      }),
+    ).toEqual({ ...whole, oldestScanned: late[45] });
+    // A part that ends above the page reports its first row, so the caller reads further back.
+    expect(
+      selectHistoryPageFromCursor({
+        items: late.slice(60),
+        cursor,
+        snapshotSequence: 1,
+        policy,
+        prefix,
+      }).oldestScanned,
+    ).toBe(late[60]);
   });
 
   it("pages agent-only child transcripts instead of dropping their earlier activity", () => {
@@ -579,6 +640,30 @@ describe("threadHistoryPaging", () => {
       work.slice(0, 75).map((row) => row.sourceItemId),
     );
     expect(deferred.nextCursor).toBeNull();
+  });
+
+  it("reaches a jump target far back in one page that stops at its turn", () => {
+    // 200 user turns of 10 rows; the cursor sits at the newest row.
+    const items = Array.from({ length: 2000 }, (_, index) =>
+      index % 10 === 0 ? makeTurnStart(index, "user") : makeRow(index),
+    );
+    const newest = items.at(-1)!;
+    const cursor = encodeThreadHistoryCursor({
+      snapshotSequence: 1,
+      sourceThreadId: THREAD,
+      sourceItemId: newest.sourceItemId,
+      position: newest.position,
+    });
+    const target = items[505]!;
+    const page = selectHistoryPageFromCursor({
+      items,
+      cursor,
+      snapshotSequence: 1,
+      throughEntryId: target.item.id,
+    });
+    expect(page.items[0]!.sourceItemId).toBe(items[500]!.sourceItemId);
+    expect(page.items).toHaveLength(1499);
+    expect(page.hasMoreHistory).toBe(true);
   });
 
   it("keeps cursor resolution stable when newer items append", () => {
@@ -817,6 +902,69 @@ describe("threadHistoryPaging", () => {
     ).toBe(2_097_152);
   });
 
+  it.each([40_000, 80_000])(
+    "reserves pending question cards before visible history: %s bytes",
+    (questionBytes) => {
+      const rows = Array.from({ length: 20 }, (_, index) =>
+        makeRow(index + 1, { outputBytes: 1_500 }),
+      );
+      const requestId = RuntimeRequestId.make("pending-question");
+      const card: OrchestrationV2TurnItem = {
+        id: TurnItemId.make("pending-question-card"),
+        type: "user_input_request",
+        threadId: THREAD,
+        runId: null,
+        nodeId: NODE,
+        providerThreadId: null,
+        providerTurnId: null,
+        nativeItemRef: null,
+        parentItemId: null,
+        ordinal: 1,
+        status: "completed",
+        title: null,
+        requestId,
+        responseMode: "message",
+        questions: [
+          { id: "scope", header: "Scope", question: "q".repeat(questionBytes), options: [] },
+        ],
+        startedAt: NOW,
+        completedAt: NOW,
+        updatedAt: NOW,
+      };
+      const projection = {
+        ...makeProjection(rows),
+        turnItems: [card, ...rows.map((row) => row.item)],
+        runtimeRequests: [
+          {
+            id: requestId,
+            nodeId: NODE,
+            providerTurnId: null,
+            nativeRequestRef: null,
+            kind: "user_input" as const,
+            status: "pending" as const,
+            responseCapability: { type: "message" as const },
+            createdAt: NOW,
+            resolvedAt: null,
+          },
+        ],
+      };
+      const policy = { ...THREAD_HISTORY_PAGE_POLICY, maxEncodedBytes: 64_000 };
+
+      const bounded = buildBoundedThreadProjection({ projection, snapshotSequence: 9, policy });
+
+      expect(bounded.projection.turnItems).toContain(card);
+      expect(bounded.projection.visibleTurnItems.length).toBeGreaterThan(0);
+      expect(bounded.hasMoreHistory).toBe(true);
+      if (questionBytes < policy.maxEncodedBytes) {
+        expect(Buffer.byteLength(JSON.stringify(bounded.projection), "utf8")).toBeLessThanOrEqual(
+          policy.maxEncodedBytes,
+        );
+      } else {
+        expect(bounded.projection.visibleTurnItems).toHaveLength(1);
+      }
+    },
+  );
+
   it("preserves oversized actionable state", () => {
     const projection = makeProjection([makeRow(0)]);
     const actionable = {
@@ -840,39 +988,46 @@ describe("threadHistoryPaging", () => {
     expect(bounded.projection.visibleTurnItems).toEqual(actionable.visibleTurnItems);
   });
 
-  it("keeps agent-only turns visible when checkpoint file lists fill the byte budget", () => {
-    const items = Array.from({ length: 3 }, (_, turn) => {
-      const first = makeRow(turn * 5);
-      const prompt = {
-        ...first,
-        item: {
-          ...first.item,
-          type: "user_message" as const,
-          createdBy: "agent" as const,
-          creationSource: "provider" as const,
-          inputIntent: "turn_start" as const,
-          messageId: MessageId.make(`agent-prompt-${turn}`),
-          text: `Step ${turn}`,
-          attachments: [],
-        },
-      } as OrchestrationV2ProjectedTurnItem;
-      return [prompt, ...Array.from({ length: 4 }, (_, index) => makeRow(turn * 5 + index + 1))];
-    }).flat();
-    const files = Array.from(
-      { length: 15_000 },
-      (_, index) =>
-        `work/ws-${index % 40}/.jj/repo/store/extra/${index.toString(16).padStart(40, "0")}`,
-    );
-    const projection = {
-      ...makeProjection(items),
-      checkpoints: [{ id: "checkpoint-1", files }],
-    } as unknown as ReturnType<typeof makeProjection>;
+  it.each([false, true])(
+    "keeps agent-only turns visible when checkpoint file lists fill the byte budget (stored interrupt request: %s)",
+    (withInterruptRequest) => {
+      const items = Array.from({ length: 3 }, (_, turn) => {
+        const first = makeRow(turn * 5);
+        const prompt = {
+          ...first,
+          item: {
+            ...first.item,
+            type: "user_message" as const,
+            createdBy: "agent" as const,
+            creationSource: "provider" as const,
+            inputIntent: "turn_start" as const,
+            messageId: MessageId.make(`agent-prompt-${turn}`),
+            text: `Step ${turn}`,
+            attachments: [],
+          },
+        } as OrchestrationV2ProjectedTurnItem;
+        return [prompt, ...Array.from({ length: 4 }, (_, index) => makeRow(turn * 5 + index + 1))];
+      }).flat();
+      const files = Array.from(
+        { length: 15_000 },
+        (_, index) =>
+          `work/ws-${index % 40}/.jj/repo/store/extra/${index.toString(16).padStart(40, "0")}`,
+      );
+      const base = makeProjection(items);
+      const projection = {
+        ...base,
+        turnItems: withInterruptRequest
+          ? [interruptItem("old-interrupt-req", "run_interrupt_request", 0), ...base.turnItems]
+          : base.turnItems,
+        checkpoints: [{ id: "checkpoint-1", files }],
+      } as unknown as ReturnType<typeof makeProjection>;
 
-    const bounded = buildBoundedThreadProjection({ projection, snapshotSequence: 1 });
+      const bounded = buildBoundedThreadProjection({ projection, snapshotSequence: 1 });
 
-    expect(bounded.projection.visibleTurnItems).toHaveLength(items.length);
-    expect(bounded.hasMoreHistory).toBe(false);
-  });
+      expect(bounded.projection.visibleTurnItems).toHaveLength(items.length);
+      expect(bounded.hasMoreHistory).toBe(false);
+    },
+  );
 
   it("keeps paged historical plan detail in the turn item and only status in its artifact", () => {
     const detail = "Implement the historical plan exactly.\n".repeat(1_000);

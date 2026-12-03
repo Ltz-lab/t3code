@@ -1,7 +1,14 @@
-import { ProjectId, type ThreadPullRequestLink } from "@t3tools/contracts";
+import {
+  ProjectId,
+  type PullRequestSummary,
+  SourceControlProviderKind,
+  type ThreadPullRequestLink,
+} from "@t3tools/contracts";
+import { reconcileThreadPullRequestSnapshots } from "@t3tools/client-runtime/state/pull-requests";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
+  knownPullRequestSummary,
   presentThreadLinkedPullRequests,
   rememberBounded,
   resolveThreadPrSource,
@@ -63,6 +70,34 @@ describe("presentThreadLinkedPullRequests", () => {
   });
 });
 
+describe("linked pull requests reconciled with host answers", () => {
+  it("shows a merge answered after the link was saved, and never reopens a saved merge", () => {
+    const saved = [linkedPr(3)];
+    const merged = {
+      state: "merged" as const,
+      isDraft: false,
+      title: "Change 3",
+      updatedAt: "2026-09-10T00:00:00.000Z",
+    };
+    const reconciled = reconcileThreadPullRequestSnapshots(saved, () => merged);
+    expect(
+      resolveThreadPrSource(
+        { pullRequests: reconciled, linkedPullRequest: null, branchPullRequest: null },
+        true,
+      ),
+    ).toMatchObject({
+      linkedPresentation: { number: 3, state: "merged" },
+    });
+    expect(
+      reconcileThreadPullRequestSnapshots(reconciled, () => ({
+        ...merged,
+        state: "open",
+        updatedAt: "2026-09-11T00:00:00.000Z",
+      })),
+    ).toBe(reconciled);
+  });
+});
+
 describe("resolveThreadPrSource compatibility", () => {
   const legacyRef = {
     projectId: ProjectId.make("project"),
@@ -110,6 +145,49 @@ describe("resolveThreadPrSource compatibility", () => {
         true,
       ),
     ).toMatchObject({ linkedPresentation: { number: 3, state: null }, pullRequestRef: null });
+  });
+});
+
+describe("knownPullRequestSummary", () => {
+  it("seeds from the newest summary of the same pull request, never another's", () => {
+    const projectId = ProjectId.make("project");
+    const link = linkedPr(7);
+    const threads = [
+      {
+        projectId,
+        pullRequests: [
+          { ...link, snapshot: { ...link.snapshot!, updatedAt: "2026-09-08T00:00:00.000Z" } },
+        ],
+      },
+    ];
+    const listed: PullRequestSummary = {
+      provider: SourceControlProviderKind.make("github"),
+      projectId,
+      repository: "t3tools/t3code",
+      number: 7,
+      title: "Listed title",
+      url: "https://github.com/t3tools/t3code/pull/7",
+      state: "open",
+      headBranch: "change-7",
+      baseBranch: "main",
+      updatedAt: "2026-09-09T00:00:00.000Z",
+    };
+    const lookup = (host: string, number: number, summaries = [listed]) =>
+      knownPullRequestSummary({ host, repository: "t3tools/t3code", number }, threads, summaries);
+
+    expect(lookup("github.com", 7, [])?.title).toBe("Change 7");
+    expect(lookup("github.com", 7)?.title).toBe("Listed title");
+    expect(lookup("github.com", 8)).toBeUndefined();
+    expect(lookup("gitlab.com", 7)).toBeUndefined();
+
+    const sameVersion = { ...listed, updatedAt: "2026-09-08T00:00:00.000Z" };
+    const syncedAt = Date.parse(link.snapshot!.syncedAt);
+    expect(lookup("github.com", 7, [{ ...sameVersion, observedAt: syncedAt - 1 }])?.title).toBe(
+      "Change 7",
+    );
+    expect(lookup("github.com", 7, [{ ...sameVersion, observedAt: syncedAt + 1 }])?.title).toBe(
+      "Listed title",
+    );
   });
 });
 
