@@ -1,3 +1,13 @@
+# Fork overrides
+
+This is a personal fork. These rules win over anything later in this file.
+
+- Do not write, update, or run tests unless asked. This includes failing-test-first bug fixes and backend test requirements.
+- Do not run `vp run check:changed`. Before pushing, run `vp run typecheck` for the packages you changed, and nothing else.
+- Do not do browser, desktop, or mobile verification passes unless asked.
+- Commit and push to `main` without asking. No pull requests unless asked.
+- The safety rules below still apply in full: never kill processes by pattern, never write to `~/.t3/userdata`, never bake in origins.
+
 # T3 Code
 
 T3 Code is a minimal GUI for coding agents. A Node WebSocket server wraps provider CLIs and agents (Codex, Claude Code, Cursor, Grok, OpenCode, Antigravity, Kiro) and serves web, desktop, and mobile clients.
