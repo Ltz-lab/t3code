@@ -432,6 +432,20 @@ function DiscordFeedView(props: {
             }
             value={draft}
             onChange={(event) => setDraft(event.target.value)}
+            // The app routes stray pastes to the chat composer; insert ours by hand so it always lands here.
+            onPaste={(event) => {
+              const text = event.clipboardData.getData("text/plain");
+              if (!text) return;
+              event.preventDefault();
+              event.stopPropagation();
+              const field = event.currentTarget;
+              const start = field.selectionStart ?? field.value.length;
+              const end = field.selectionEnd ?? start;
+              const next = field.value.slice(0, start) + text + field.value.slice(end);
+              setDraft(next);
+              const caret = start + text.length;
+              requestAnimationFrame(() => field.setSelectionRange(caret, caret));
+            }}
             onKeyDown={(event: KeyboardEvent<HTMLTextAreaElement>) => {
               if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
                 event.preventDefault();
