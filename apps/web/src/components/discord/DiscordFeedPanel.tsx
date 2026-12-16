@@ -27,6 +27,7 @@ import { cn } from "~/lib/utils";
 import { useEnvironmentSettings, useUpdateEnvironmentSettings } from "../../hooks/useSettings";
 import { discordFeedEnvironment } from "../../state/discordFeed";
 import { useEnvironmentQuery } from "../../state/query";
+import { readTextFromClipboard } from "../../hooks/useCopyToClipboard";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
@@ -218,6 +219,14 @@ function DiscordFeedView(props: {
     readStored(BOT_MODE_KEY) === "silent" ? "silent" : "chat",
   );
   const [draft, setDraft] = useState("");
+  const pasteSeenRef = useRef(true);
+  const insertIntoDraft = (field: HTMLTextAreaElement, text: string) => {
+    const start = field.selectionStart ?? field.value.length;
+    const end = field.selectionEnd ?? start;
+    setDraft(field.value.slice(0, start) + text + field.value.slice(end));
+    const caret = start + text.length;
+    requestAnimationFrame(() => field.setSelectionRange(caret, caret));
+  };
   const [sending, setSending] = useState(false);
 
   const blocked = state.account.blocked !== null;
@@ -432,21 +441,33 @@ function DiscordFeedView(props: {
             }
             value={draft}
             onChange={(event) => setDraft(event.target.value)}
-            // The app routes stray pastes to the chat composer; insert ours by hand so it always lands here.
+            // Some app-level shortcut handling can swallow the paste; insert it by hand, and if
+            // no paste event follows the chord, read the clipboard directly.
             onPaste={(event) => {
+              pasteSeenRef.current = true;
               const text = event.clipboardData.getData("text/plain");
               if (!text) return;
               event.preventDefault();
               event.stopPropagation();
-              const field = event.currentTarget;
-              const start = field.selectionStart ?? field.value.length;
-              const end = field.selectionEnd ?? start;
-              const next = field.value.slice(0, start) + text + field.value.slice(end);
-              setDraft(next);
-              const caret = start + text.length;
-              requestAnimationFrame(() => field.setSelectionRange(caret, caret));
+              insertIntoDraft(event.currentTarget, text);
             }}
             onKeyDown={(event: KeyboardEvent<HTMLTextAreaElement>) => {
+              if (
+                (event.metaKey || event.ctrlKey) &&
+                !event.altKey &&
+                event.key.toLowerCase() === "v"
+              ) {
+                pasteSeenRef.current = false;
+                const field = event.currentTarget;
+                setTimeout(() => {
+                  if (pasteSeenRef.current) return;
+                  void readTextFromClipboard()
+                    .then((text) => {
+                      if (text && !pasteSeenRef.current) insertIntoDraft(field, text);
+                    })
+                    .catch(() => undefined);
+                }, 60);
+              }
               if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
                 event.preventDefault();
                 void send();
