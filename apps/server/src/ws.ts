@@ -137,6 +137,7 @@ import {
   EnvironmentAuthorizationError,
   ThreadId,
   type TerminalMetadataStreamEvent,
+  type DiscordFeedStreamEvent,
   type PullRequestRef,
   WS_METHODS,
   WsRpcGroup,
@@ -254,6 +255,7 @@ import { terminalOutputStream, withOutputWindow } from "./terminal/OutputProtoco
 import { withSocketHeartbeat } from "./socketHeartbeat.ts";
 import * as ServerBrowser from "./preview/ServerBrowser.ts";
 import * as DeviceService from "./device/DeviceService.ts";
+import * as DiscordFeed from "./discordFeed/DiscordFeed.ts";
 import { remoteSshDeviceHosts } from "./device/localSshDeviceHost.ts";
 import * as PreviewManager from "./preview/Manager.ts";
 import { issueAssetUrl } from "./assets/AssetAccess.ts";
@@ -3363,6 +3365,7 @@ const layerWsRpc = (
         const reviewGuides = yield* PullRequestReviewGuideService.PullRequestReviewGuideService;
         const pullRequestSync = yield* PullRequestSyncReactor.PullRequestSyncReactor;
         const deviceService = yield* DeviceService.DeviceService;
+        const discordFeed = yield* DiscordFeed.DiscordFeed;
         const orchestrationEngine = yield* Orchestrator.OrchestratorV2;
         const random = yield* SecureRandom.SecureRandom;
         const serverCommandId = (tag: string) =>
@@ -4916,6 +4919,17 @@ const layerWsRpc = (
           [WS_METHODS.deviceDetail]: (input) => deviceService.detail(input),
           [WS_METHODS.deviceAction]: (input) => deviceService.action(input),
           [WS_METHODS.subscribeDeviceState]: (_input) => DeviceService.stateStream(deviceService),
+          [WS_METHODS.subscribeDiscordFeed]: (_input) =>
+            Stream.callback<DiscordFeedStreamEvent>((queue) =>
+              Effect.acquireRelease(
+                discordFeed.subscribe((event) => {
+                  Queue.offerUnsafe(queue, event);
+                }),
+                (unsubscribe) => Effect.sync(unsubscribe),
+              ),
+            ),
+          [WS_METHODS.discordFeedAction]: (input) => discordFeed.action(input),
+          [WS_METHODS.discordFeedHistory]: (input) => discordFeed.history(input),
           [WS_METHODS.previewStopLocalServer]: (input) => portDiscovery.stopServer(input),
           [WS_METHODS.subscribeDiscoveredLocalServers]: (input) =>
             Stream.callback<DiscoveredLocalServerList>((queue) =>

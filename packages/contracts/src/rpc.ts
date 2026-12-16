@@ -343,6 +343,14 @@ import {
   ProjectWriteFileResult,
 } from "./project.ts";
 import {
+  DiscordFeedActionInput,
+  DiscordFeedActionResult,
+  DiscordFeedError,
+  DiscordFeedHistoryInput,
+  DiscordFeedHistoryResult,
+  DiscordFeedStreamEvent,
+} from "./discordFeed.ts";
+import {
   TerminalAttachInput,
   TerminalObserveInput,
   TerminalAttachStreamEvent,
@@ -791,6 +799,11 @@ export const WS_METHODS = {
   subscribeServerLifecycle: "subscribeServerLifecycle",
   subscribeAuthAccess: "subscribeAuthAccess",
   subscribeResourceTelemetry: "subscribeResourceTelemetry",
+
+  // Fork-only Discord feed
+  subscribeDiscordFeed: "subscribeDiscordFeed",
+  discordFeedAction: "discordFeed.action",
+  discordFeedHistory: "discordFeed.history",
 } as const;
 
 const WsServerUpsertKeybindingRpc = Rpc.make(WS_METHODS.serverUpsertKeybinding, {
@@ -2693,6 +2706,25 @@ const WsSubscribeAuthAccessRpc = Rpc.make(WS_METHODS.subscribeAuthAccess, {
   stream: true,
 });
 
+const WsSubscribeDiscordFeedRpc = Rpc.make(WS_METHODS.subscribeDiscordFeed, {
+  payload: Schema.Struct({}),
+  success: DiscordFeedStreamEvent,
+  error: EnvironmentAuthorizationError,
+  stream: true,
+});
+
+const WsDiscordFeedActionRpc = Rpc.make(WS_METHODS.discordFeedAction, {
+  payload: DiscordFeedActionInput,
+  success: DiscordFeedActionResult,
+  error: Schema.Union([DiscordFeedError, EnvironmentAuthorizationError]),
+});
+
+const WsDiscordFeedHistoryRpc = Rpc.make(WS_METHODS.discordFeedHistory, {
+  payload: DiscordFeedHistoryInput,
+  success: DiscordFeedHistoryResult,
+  error: Schema.Union([DiscordFeedError, EnvironmentAuthorizationError]),
+});
+
 const WsSubscribeResourceTelemetryRpc = Rpc.make(WS_METHODS.subscribeResourceTelemetry, {
   payload: Schema.Struct({}),
   success: ResourceTelemetrySnapshot,
@@ -2958,6 +2990,9 @@ export const WsRpcGroup = RpcGroup.make(
   WsSubscribeServerLifecycleRpc,
   WsSubscribeAuthAccessRpc,
   WsSubscribeResourceTelemetryRpc,
+  WsSubscribeDiscordFeedRpc,
+  WsDiscordFeedActionRpc,
+  WsDiscordFeedHistoryRpc,
   WsOrchestrationV2DispatchCommandRpc,
   WsOrchestrationV2GetWorkflowScriptRpc,
   WsOrchestrationV2GetNativeChildWorkRpc,

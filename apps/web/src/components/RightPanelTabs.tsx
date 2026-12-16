@@ -50,6 +50,7 @@ import {
   FileDiff,
   Files,
   Globe2,
+  Hash,
   MessagesSquare,
   Plus,
   TerminalSquare,
@@ -182,6 +183,8 @@ export interface RightPanelTabsProps {
   onAddDevice: () => void;
   /** Absent where subagents are not offered (e.g. non-thread pages). */
   onAddSubagents?: (() => void) | undefined;
+  /** Fork-only: absent where the Discord feed is not offered. */
+  onAddDiscord?: (() => void) | undefined;
   /** Absent where side chats are not offered. */
   onAddSideChat?: (() => void) | undefined;
   browserAvailable: boolean;
@@ -376,6 +379,8 @@ function RightPanelEmptyState(props: {
   onAddDevice: () => void;
   /** Absent where subagents are not offered. */
   onAddSubagents?: (() => void) | undefined;
+  /** Fork-only: absent where the Discord feed is not offered. */
+  onAddDiscord?: (() => void) | undefined;
   /** Absent where side chats are not offered. */
   onAddSideChat?: (() => void) | undefined;
   browserAvailable: boolean;
@@ -463,6 +468,19 @@ function RightPanelEmptyState(props: {
             available: props.subagentsAvailable,
             disabledReason: messages(SURFACE_UNAVAILABLE_HINTS.subagents),
             onClick: props.onAddSubagents,
+          },
+        ]
+      : []),
+    ...(props.onAddDiscord
+      ? [
+          {
+            label: msg("Discord"),
+            description: msg("Live #bjoc and #bot-commands, with send and bot triggers."),
+            icon: Hash,
+            shortcut: "K",
+            available: true,
+            disabledReason: "",
+            onClick: props.onAddDiscord,
           },
         ]
       : []),
@@ -678,6 +696,8 @@ function surfaceTitle(
       return resolve(msg("Linked items"));
     case "subagents":
       return resolve(msg("Subagents"));
+    case "discord":
+      return resolve(msg("Discord"));
     case "issue":
       // A git host numbers its issues; a tracker with keys of its own, such as Linear, names them.
       return /^\d+$/.test(surface.key) ? `#${surface.key}` : surface.key;
@@ -780,6 +800,8 @@ function SurfaceIcon({
       );
     case "pull-requests":
       return <PullRequestGlyph.link className="size-3 shrink-0" />;
+    case "discord":
+      return <Hash className="size-3 shrink-0" />;
     case "subagents":
       return (
         <>
@@ -1414,6 +1436,19 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
           },
         ]
       : []),
+    ...(props.onAddDiscord
+      ? [
+          {
+            label: msg("Discord"),
+            description: msg("Live #bjoc and #bot-commands, with send and bot triggers."),
+            icon: Hash,
+            shortcut: "K",
+            available: true,
+            disabledReason: "",
+            onClick: props.onAddDiscord,
+          },
+        ]
+      : []),
     ...(props.onAddSideChat
       ? [
           {
@@ -1972,6 +2007,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
             onAddPullRequests={props.onAddPullRequests}
             onAddDevice={props.onAddDevice}
             onAddSubagents={props.onAddSubagents}
+            onAddDiscord={props.onAddDiscord}
             onAddSideChat={props.onAddSideChat}
             browserAvailable={props.browserAvailable}
             terminalAvailable={props.terminalAvailable}

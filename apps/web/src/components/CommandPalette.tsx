@@ -65,6 +65,7 @@ import {
   AppWindowIcon,
   ArrowLeftIcon,
   BotIcon,
+  HashIcon,
   BugIcon,
   ChartNoAxesColumnIcon,
   CheckIcon,
@@ -1833,6 +1834,16 @@ function OpenCommandPaletteDialog(props: {
       icon: <BotIcon className={ITEM_ICON_CLASS} />,
       run: async () => {
         useRightPanelStore.getState().open(threadRef, "subagents");
+      },
+    });
+    actionItems.push({
+      kind: "action",
+      value: "action:open-discord-feed",
+      searchTerms: ["discord", "bjoc", "chat", "feed", "bots", "neon", "deepseek", "claudecode"],
+      title: gt`Show Discord feed`,
+      icon: <HashIcon className={ITEM_ICON_CLASS} />,
+      run: async () => {
+        useRightPanelStore.getState().open(threadRef, "discord");
       },
     });
   }
