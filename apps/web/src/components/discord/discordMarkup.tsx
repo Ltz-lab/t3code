@@ -25,7 +25,7 @@ function renderInline(text: string, ctx: DiscordMarkupContext, keyBase: string):
       userId,
       roleId,
       channelId,
-      animated,
+      _animated,
       emojiName,
       emojiId,
       url,
@@ -69,7 +69,7 @@ function renderInline(text: string, ctx: DiscordMarkupContext, keyBase: string):
         <img
           key={key}
           alt={`:${emojiName}:`}
-          src={`https://cdn.discordapp.com/emojis/${emojiId}.${animated ? "gif" : "webp"}?size=48`}
+          src={`https://cdn.discordapp.com/emojis/${emojiId}.webp?size=48`}
           className="inline-block size-5 align-text-bottom"
           loading="lazy"
         />,

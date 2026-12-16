@@ -21,13 +21,14 @@ import {
   SquareIcon,
   XIcon,
 } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
+import { memo, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 
 import { cn } from "~/lib/utils";
 import { useEnvironmentSettings, useUpdateEnvironmentSettings } from "../../hooks/useSettings";
 import { discordFeedEnvironment } from "../../state/discordFeed";
 import { useEnvironmentQuery } from "../../state/query";
 import { readTextFromClipboard } from "../../hooks/useCopyToClipboard";
+import { useStableCallback } from "../../hooks/useStableCallback";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
@@ -231,7 +232,7 @@ function DiscordFeedView(props: {
 
   const blocked = state.account.blocked !== null;
   const ctx: DiscordMarkupContext = {
-    mentions: Object.assign({}, ...messages.map((message) => message.mentions)),
+    mentions: {},
     channels: Object.fromEntries(state.channels.map((channel) => [channel.id, channel.name])),
     selfId: state.selfId,
   };
@@ -284,6 +285,13 @@ function DiscordFeedView(props: {
     }));
     setMoreOlder((current) => ({ ...current, [channelId]: result.value.more }));
   };
+
+  // Stable for the memoized rows, so a typing or bot-status update doesn't re-render every message.
+  const onReply = useStableCallback((message: DiscordFeedMessage) => setReplyTo(message));
+  const onReact = useStableCallback(
+    (message: DiscordFeedMessage, emoji: string, remove: boolean) =>
+      void act({ op: "react", channelId, messageId: message.id, emoji, remove }),
+  );
 
   const typing = state.typing.filter(
     (entry) => entry.channelId === channelId && entry.userId !== state.selfId,
@@ -350,10 +358,8 @@ function DiscordFeedView(props: {
         canLoadOlder={moreOlder[channelId] !== false && messages.length > 0}
         loadingOlder={loadingOlder}
         onLoadOlder={() => void loadOlder()}
-        onReply={(message) => setReplyTo(message)}
-        onReact={(message, emoji, remove) =>
-          void act({ op: "react", channelId, messageId: message.id, emoji, remove })
-        }
+        onReply={onReply}
+        onReact={onReact}
       />
 
       <div className="h-5 px-3 text-2xs text-muted-foreground">
@@ -756,8 +762,8 @@ function MessageList(props: {
               message={message}
               grouped={grouped}
               ctx={props.ctx}
-              onReply={() => props.onReply(message)}
-              onReact={(emoji, remove) => props.onReact(message, emoji, remove)}
+              onReply={props.onReply}
+              onReact={props.onReact}
             />
           );
         })}
@@ -785,15 +791,17 @@ function MessageList(props: {
   );
 }
 
-function MessageRow(props: {
+// Memoized: the list re-renders on every feed event, but a row only when its own message changes.
+const MessageRow = memo(function MessageRow(props: {
   readonly message: DiscordFeedMessage;
   readonly grouped: boolean;
   readonly ctx: DiscordMarkupContext;
-  readonly onReply: () => void;
-  readonly onReact: (emoji: string, remove: boolean) => void;
+  readonly onReply: (message: DiscordFeedMessage) => void;
+  readonly onReact: (message: DiscordFeedMessage, emoji: string, remove: boolean) => void;
 }) {
   const gt = useGT();
   const { message } = props;
+  const ctx: DiscordMarkupContext = { ...props.ctx, mentions: message.mentions };
   const [picking, setPicking] = useState(false);
   const time = messageTime(message);
   const mentionsMe =
@@ -851,7 +859,7 @@ function MessageRow(props: {
           </div>
         ) : null}
         <div className={cn("leading-relaxed", isSystem && "text-muted-foreground italic")}>
-          {message.content ? <DiscordMarkup content={message.content} ctx={props.ctx} /> : null}
+          {message.content ? <DiscordMarkup content={message.content} ctx={ctx} /> : null}
           {message.editedTimestamp ? (
             <span className="ml-1 text-3xs text-muted-foreground">{gt`(edited)`}</span>
           ) : null}
@@ -922,7 +930,7 @@ function MessageRow(props: {
               ) : null}
               {embed.description ? (
                 <div className="mt-0.5 text-muted-foreground">
-                  <DiscordMarkup content={embed.description} ctx={props.ctx} />
+                  <DiscordMarkup content={embed.description} ctx={ctx} />
                 </div>
               ) : null}
               {embed.image ? (
@@ -940,7 +948,7 @@ function MessageRow(props: {
                 <button
                   key={reaction.emojiId ?? reaction.emoji}
                   type="button"
-                  onClick={() => props.onReact(emoji, reaction.me)}
+                  onClick={() => props.onReact(message, emoji, reaction.me)}
                   className={cn(
                     "flex items-center gap-1 rounded-md border px-1.5 py-px text-xs",
                     reaction.me
@@ -951,7 +959,7 @@ function MessageRow(props: {
                   {reaction.emojiId ? (
                     <img
                       alt={reaction.emoji}
-                      src={`https://cdn.discordapp.com/emojis/${reaction.emojiId}.${reaction.animated ? "gif" : "webp"}?size=32`}
+                      src={`https://cdn.discordapp.com/emojis/${reaction.emojiId}.webp?size=32`}
                       className="size-4"
                       loading="lazy"
                     />
@@ -978,7 +986,7 @@ function MessageRow(props: {
               type="button"
               className="rounded px-1 text-sm hover:bg-accent"
               onClick={() => {
-                props.onReact(emoji, false);
+                props.onReact(message, emoji, false);
                 setPicking(false);
               }}
             >
@@ -999,7 +1007,7 @@ function MessageRow(props: {
               size="icon-micro"
               variant="ghost-muted"
               aria-label={gt`Reply`}
-              onClick={props.onReply}
+              onClick={() => props.onReply(message)}
             >
               <CornerUpLeftIcon />
             </Button>
@@ -1018,4 +1026,4 @@ function MessageRow(props: {
       </div>
     </div>
   );
-}
+});
